@@ -86,7 +86,7 @@ impl Render for Workspace {
                 pane.view.update(cx, |_, cx| cx.notify());
             }
         }
-        let rows_h = Self::top_rows_height(cx);
+        let rows_h = self.top_rows_height(cx);
         // What the sidebar draws from the window, as of this frame: it redraws only if that
         // changed.
         let props = self.sidebar_props(cx);
@@ -308,6 +308,7 @@ impl Render for Workspace {
             .children(self.dialogs.net())
             .children(self.dialogs.archive_password())
             .children(self.saved.panel())
+            .children(self.command_editor.clone())
             .children(self.palette.open.as_ref().map(|(palette, _)| {
                 // Ctrl+T: clicking the backdrop closes it.
                 let veil = div()
@@ -424,6 +425,7 @@ impl Workspace {
                 .min_w_0()
                 .h_full()
                 .child(self.render_title_tabs(window, cx))
+                .child(self.render_command_bar(cx))
                 .child(div().flex().flex_1().min_h_0().child(content))
                 .into_any_element()
         } else {
@@ -505,7 +507,10 @@ impl Workspace {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        Self::strip_own_row(cx).then(|| self.render_tab_strip(false, window, cx))
+        if Self::tabs_in_title(cx) { return None; }
+        let mut rows = div().flex().flex_col().flex_none().child(self.render_command_bar(cx));
+        if Self::strip_own_row(cx) { rows = rows.child(self.render_tab_strip(false, window, cx)); }
+        Some(rows.into_any_element())
     }
 
     /// While tabs closed with the mouse keep their widths (#488): watches the window's pointer
@@ -553,29 +558,16 @@ impl Workspace {
                 // Pinned tabs are as wide as their title needs and don't shrink, like a
                 // browser's (#1513).
                 let pinned = self.tabs[ix].pinned;
-                let pinned_w = if pinned && !in_title {
-                    Some(self.pinned_tab_width(ix, window, cx))
-                } else {
-                    None
-                };
+                let width = self.strip_tab_width(ix, in_title, window, cx);
                 div()
-                    .when_some(pinned_w, |d, w| d.w(w).flex_none())
-                    // Down to a width that keeps the titles apart (#533); past that the strip
-                    // scrolls.
+                    .w(width)
+                    .when(pinned && !in_title, gpui::Styled::flex_none)
                     .when(!pinned && !in_title, |d| {
-                        d.w(self.unpinned_tab_width())
-                            .min_w(crate::theme::scaled_px(tabstrip::TAB_MIN_W))
+                        d.min_w(crate::theme::scaled_px(tabstrip::TAB_MIN_W).min(width))
                             .flex_shrink(1.)
                     })
-                    // In the title bar every tab gives way, down to its icon, before the "All
-                    // tabs" list shows (U-2-4).
                     .when(in_title, |d| {
-                        d.w(if pinned {
-                            crate::theme::scaled_px(tabstrip::PINNED_TAB_W)
-                        } else {
-                            self.unpinned_tab_width()
-                        })
-                            .min_w(crate::theme::scaled_px(tabstrip::TITLE_TAB_MIN_W))
+                        d.min_w(crate::theme::scaled_px(tabstrip::TITLE_TAB_MIN_W).min(width))
                             .flex_shrink(1.)
                     })
                     .child({
@@ -603,7 +595,7 @@ impl Workspace {
         // Tabs cut off: scroll buttons at both ends of the tabs say so and step to them (#541).
         // In the title bar the "All tabs" list after them does instead (`title_bar.rs`).
         let edges = tabstrip::StripEdges::of(scroll);
-        let strip_w = in_title.then(|| self.title_strip_width()).flatten();
+        let strip_w = in_title.then(|| self.title_strip_width(window, cx)).flatten();
         let strip = div()
             .id("tab-strip")
             .debug_selector(|| "tab-strip".to_owned())

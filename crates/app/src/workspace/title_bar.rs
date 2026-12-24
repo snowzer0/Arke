@@ -40,12 +40,9 @@ impl Workspace {
 
     /// How tall the rows above the panes (or the page) are: the title row, and the tab strip's
     /// own row under it.
-    pub(super) fn top_rows_height(cx: &App) -> gpui::Pixels {
-        if Self::strip_own_row(cx) {
-            theme::h_bar() * 2.
-        } else {
-            theme::h_bar()
-        }
+    pub(super) fn top_rows_height(&self, cx: &App) -> gpui::Pixels {
+        let rows = if Self::strip_own_row(cx) { 3. } else { 2. };
+        theme::h_bar() * (rows + if self.command_break.get().is_some() { 1. } else { 0. })
     }
 
     /// The window buttons at the end of a page's own title row; none with the tabs in the title
@@ -144,7 +141,7 @@ impl Workspace {
     /// theirs, whichever is less. So the tabs take their normal width first and shrink only when
     /// the row is full, and the drag area is what is left over. `None` before the row was laid
     /// out (the strip then takes its content's width).
-    pub(super) fn title_strip_width(&self) -> Option<gpui::Pixels> {
+    pub(super) fn title_strip_width(&self, window: &Window, cx: &App) -> Option<gpui::Pixels> {
         let cells = &self.strip.title;
         let row = cells.row.get();
         if row <= gpui::Pixels::ZERO {
@@ -165,13 +162,8 @@ impl Workspace {
         let natural = self
             .tabs
             .iter()
-            .map(|tab| {
-                if tab.pinned {
-                    theme::scaled_px(tabstrip::PINNED_TAB_W)
-                } else {
-                    self.unpinned_tab_width()
-                }
-            })
+            .enumerate()
+            .map(|(ix, _)| self.strip_tab_width(ix, true, window, cx))
             .fold(gap, |sum, w| sum + w + gap);
         Some(natural.min((row - other).max(gpui::Pixels::ZERO)))
     }

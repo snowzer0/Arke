@@ -1011,6 +1011,29 @@ pub(super) static ROWS: &[Row] = &[
     .words(&["close", "double click"])
     .holds(on_off!(double_click_closes_tab)),
     Row::new(
+        (P::TabsWindows, G::Tabs, 16),
+        "right-click-closes-tab",
+        "settings.right_click_closes_tab",
+        tabs_sidebar::tab_right_click,
+    )
+    .sub()
+    .words(&["close", "right click"])
+    .holds(on_off!(right_click_closes_tab)),
+    Row::new(
+        (P::TabsWindows, G::Tabs, 18),
+        "single-line-command-bar",
+        "settings.single_line_command_bar",
+        tabs_sidebar::single_line_command_bar,
+    )
+    .holds(on_off!(single_line_command_bar)),
+    Row::new(
+        (P::TabsWindows, G::Tabs, 19),
+        "adaptive-tab-width",
+        "settings.adaptive_tab_width",
+        tabs_sidebar::adaptive_tab_width,
+    )
+    .holds(on_off!(adaptive_tab_width)),
+    Row::new(
         (P::TabsWindows, G::Tabs, 20),
         "one-tab-per-folder",
         "settings.one_tab_per_folder",

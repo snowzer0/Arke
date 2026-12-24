@@ -67,6 +67,7 @@ pub(super) use tree::place_default_name;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum SidebarAction {
+    CommandBarOpen(PathBuf, bool, usize, Option<usize>),
     OpenInNewTab(PathBuf),
     /// A folder in a window of its own (#940).
     OpenInNewWindow(PathBuf),

@@ -116,6 +116,7 @@ pub(super) const fn menu_glyph(action: &SidebarAction) -> Option<Icon> {
         return glyph_for(command);
     }
     Some(match action {
+        A::CommandBarOpen(..) => return None,
         A::OpenRecycleInNewTab | A::SwitchToTab(_) => Icon::TabOpen,
         A::Unsplit(_) => Icon::Split,
         A::TogglePinTab(_) => Icon::Pin,
@@ -190,6 +191,7 @@ pub(super) const fn menu_glyph(action: &SidebarAction) -> Option<Icon> {
 fn access_name(label: &str, action: &SidebarAction) -> Option<&'static str> {
     use SidebarAction as A;
     Some(match action {
+        A::CommandBarOpen(..) => return None,
         A::OpenInNewTab(_) | A::OpenRecycleInNewTab => "open_tab",
         // "Add" and "Remove" are one row with two texts, and each has its own letter.
         A::TogglePin(_) if label != t!("sidebar.remove_favorite") => "fav_add",
@@ -290,6 +292,7 @@ pub(super) fn line_before(items: &[SidebarRow], ix: usize) -> bool {
 const fn menu_group(action: &SidebarAction) -> u8 {
     use SidebarAction as A;
     match action {
+        A::CommandBarOpen(..) => 0,
         A::OpenInNewTab(_)
         | A::OpenInNewWindow(_)
         | A::OpenInSplit(_)
@@ -359,7 +362,9 @@ const fn menu_group(action: &SidebarAction) -> u8 {
 pub(super) const fn menu_checked(action: &SidebarAction) -> bool {
     matches!(
         action,
-        SidebarAction::ToggleFollow(true) | SidebarAction::FavoritesAsList(true)
+        SidebarAction::ToggleFollow(true)
+            | SidebarAction::FavoritesAsList(true)
+
     )
 }
 
@@ -516,7 +521,7 @@ pub(in crate::workspace) fn file_menu(
 
 pub(in crate::workspace) struct SidebarMenu {
     /// Where it was opened.
-    pub(super) position: Point<Pixels>,
+    pub(in crate::workspace) position: Point<Pixels>,
     pub(super) items: Vec<(SharedString, SidebarAction)>,
     /// The tabs when it opened: rows name tabs by index, so a tab opened or closed meanwhile
     /// would make them act on the wrong one; the menu closes instead.
@@ -1172,21 +1177,43 @@ impl Workspace {
         let focus = menu.focus.clone();
         let at = crate::popup::to_screen(window, menu.position);
         menu.at = at;
-        menu.popup.ensure(
-            || crate::popup::Anchor::At(at.0, at.1),
-            |this: &mut Self| this.menu.as_mut().map(|m| &mut m.popup),
-            Self::sidebar_menu_panel,
-            |this, _, cx| {
-                this.menu = None;
-                cx.notify();
-            },
-            window,
-            cx,
+        // Command menus share the owner's drag surface, including the overflow list.
+        let inline = matches!(
+            menu.items.first(),
+            Some((_, SidebarAction::CommandBarOpen(..)))
         );
+        let position = menu.position;
+        if !inline {
+            menu.popup.ensure(
+                || crate::popup::Anchor::At(at.0, at.1),
+                |this: &mut Self| this.menu.as_mut().map(|m| &mut m.popup),
+                Self::sidebar_menu_panel,
+                |this, _, cx| {
+                    this.menu = None;
+                    cx.notify();
+                },
+                window,
+                cx,
+            );
+        }
+        let panel = if inline {
+            let max_h = window.viewport_size().height - theme::s_8();
+            self.sidebar_menu_panel(max_h, window, cx).map(|panel| {
+                gpui::deferred(
+                    gpui::anchored()
+                        .position(position)
+                        .snap_to_window()
+                        .child(panel),
+                )
+            })
+        } else {
+            None
+        };
         Some(
             div()
                 .absolute()
                 .size_0()
+                .children(panel)
                 // Beside the menu's own, not in it: each answers its keys.
                 .children(sub_menu)
                 .child(
@@ -1234,10 +1261,10 @@ impl Workspace {
                     cx.notify();
                 }))
                 .on_key_down(cx.listener(Self::sidebar_menu_key))
-                .on_mouse_down_out(cx.listener(|this, _: &MouseDownEvent, _, cx| {
+                .when(!inline, |d| d.on_mouse_down_out(cx.listener(|this, _: &MouseDownEvent, _, cx| {
                     this.menu = None;
                     cx.notify();
-                })),
+                }))),
                 )
                 .into_any_element(),
         )
@@ -1298,9 +1325,28 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let menu = self.menu.as_ref()?;
+        let inline = matches!(
+            menu.items.first(),
+            Some((_, SidebarAction::CommandBarOpen(..)))
+        );
         let owner = menu.popup.owner();
+        let commands = inline
+            .then(|| {
+                let settings = &SettingsStore::global(cx).read(cx).settings;
+                (!settings.command_bar_locked).then(|| Rc::new(settings.command_bar.clone()))
+            })
+            .flatten();
         let open = self.open_sub_menu_row(cx);
         let places = Arc::clone(&self.active_view().read(cx).places);
+        let mut command_icons = inline.then(|| {
+            self.command_folder_icons(
+                menu.items.iter().filter_map(|(_, action)| match action {
+                    SidebarAction::CommandBarOpen(path, true, ..) => Some(path.as_path()),
+                    _ => None,
+                }),
+                cx,
+            )
+        });
         let mut rows: Vec<AnyElement> = Vec::with_capacity(menu.items.len() * 2);
         for (ix, (label, action)) in menu.items.iter().enumerate() {
             if line_before(&menu.items, ix) {
@@ -1317,6 +1363,9 @@ impl Workspace {
                 );
             }
             let action = action.clone();
+            let mut drag = commands
+                .as_ref()
+                .and_then(|items| super::super::command_bar::child_drag(&action, items, &places));
             let history = match &action {
                 SidebarAction::HistoryJump { loc, .. }
                 | SidebarAction::TimelineStep { loc, .. } => {
@@ -1338,6 +1387,25 @@ impl Workspace {
             } else {
                 menu_glyph(&action)
             };
+            let command_path_icon = if let SidebarAction::CommandBarOpen(path, folder, index, child) = &action {
+                let settings = &SettingsStore::global(cx).read(cx).settings;
+                let item = settings.command_bar.get(*index).and_then(|parent| {
+                    child.map_or(Some(parent), |ix| parent.children.get(ix))
+                });
+                let icon = item.and_then(|item| item.icon.clone());
+                let root = folder.then(|| root_icon(path, &places)).flatten();
+                let custom = command_icons
+                    .as_mut()
+                    .filter(|_| *folder)
+                    .and_then(|icons| icons.next().flatten());
+                let custom = icon.as_ref().and_then(|icon| self.command_icon_image(icon, cx)).or(custom);
+                if let Some(drag) = drag.as_mut() {
+                    drag.custom = custom.clone();
+                }
+                Some(super::super::command_bar::command_icon(path, *folder, root, custom))
+            } else {
+                None
+            };
             let mark = div()
                 .size(theme::icon())
                 .flex_none()
@@ -1345,6 +1413,7 @@ impl Workspace {
                 .items_center()
                 .justify_center()
                 .children(history.map(folder_or_root))
+                .children(command_path_icon)
                 .children(glyph.map(|glyph| {
                     svg()
                         .path(glyph.path())
@@ -1433,7 +1502,27 @@ impl Workspace {
                             .size_full(),
                         )
                     })
-                    .on_mouse_move({
+                    .when(inline, |d| {
+                        let command = action.clone();
+                        d.when_some(match &action {
+                            SidebarAction::CommandBarOpen(_, _, index, child) => Some((*index, *child)),
+                            _ => None,
+                        }, |d, (index, child)| {
+                            d.on_mouse_down(gpui::MouseButton::Right, cx.listener(move |this, _: &MouseDownEvent, window, cx| {
+                                cx.stop_propagation();
+                                this.open_command_editor(Some(index), child, window, cx);
+                            }))
+                        }).on_mouse_move(cx.listener(move |this, event: &MouseMoveEvent, window, cx| {
+                            this.hover_menu_row(ix, crate::popup::to_screen(window, event.position), window, cx);
+                        }))
+                        .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                            if this.menu.is_some() && enabled {
+                                this.run_sidebar_action(command.clone(), window, cx);
+                                cx.notify();
+                            }
+                        }))
+                    })
+                    .when(!inline, |d| d.on_mouse_move({
                         let hover = crate::popup::listener_in(
                             owner,
                             cx,
@@ -1445,8 +1534,46 @@ impl Workspace {
                         move |event: &MouseMoveEvent, window, cx| {
                             hover(&crate::popup::to_screen(window, event.position), window, cx);
                         }
+                    }))
+                    .when_some(match &action {
+                        SidebarAction::CommandBarOpen(_, _, index, None) if SettingsStore::global(cx)
+                            .read(cx).settings.command_bar.get(*index).is_some_and(crate::settings::CommandBarItem::group) => Some(*index),
+                        _ => None,
+                    }, |d, index| {
+                        d.on_drag_move(|e: &gpui::DragMoveEvent<gpui::ExternalPaths>, _, cx| {
+                            let unlocked = !SettingsStore::global(cx).read(cx).settings.command_bar_locked;
+                            super::super::command_bar::external_drop_effect(e, cx, unlocked);
+                        })
+                        .drag_over::<gpui::ExternalPaths>(|style, _, _, _| style.bg(theme::signal_wash()))
+                        .on_drop(cx.listener(move |this, paths: &gpui::ExternalPaths, _, cx| {
+                            this.menu = None;
+                            super::super::command_bar::add_external(this, Some(index), paths, cx);
+                        }))
                     })
-                    .on_click(crate::popup::listener_in(
+                    .when_some(drag, |d, drag| {
+                        let parent = drag.index;
+                        let child = drag.child.unwrap();
+                        let bounds = Rc::new(std::cell::Cell::new(gpui::Bounds::default()));
+                        let measured = Rc::clone(&bounds);
+                        let preview = Rc::clone(&bounds);
+                        d.relative()
+                            .child(gpui::canvas(move |b, _, _| measured.set(b), |_, (), _, _| {})
+                                .absolute().size_full())
+                            .drag_over::<super::super::command_bar::DraggedCommand>(move |style, moving, window, _| {
+                                if moving.index != parent || moving.child.is_none() { return style; }
+                                let before = window.mouse_position().y < preview.get().center().y;
+                                moving.valid.set(true);
+                                let style = if before { style.border_t_2() } else { style.border_b_2() };
+                                style.border_color(theme::signal())
+                            })
+                            .on_drop(cx.listener(move |this, moving: &super::super::command_bar::DraggedCommand, window, cx| {
+                                let slot = child + usize::from(window.mouse_position().y >= bounds.get().center().y);
+                                this.reorder_command_child(moving, parent, slot, cx);
+                                cx.stop_propagation();
+                            }))
+                            .on_drag(drag, |drag, _, _, cx| cx.new(|_| drag.clone()))
+                    })
+                    .when(!inline, |d| d.on_click(crate::popup::listener_in(
                         owner,
                         cx,
                         move |this, _: &ClickEvent, window, cx| {
@@ -1458,13 +1585,17 @@ impl Workspace {
                             }
                             cx.notify();
                         },
-                    ))
+                    )))
                     .into_any_element(),
             );
         }
         Some(
             div()
                 .id("sidebar-menu")
+                .when(inline, |d| d.on_mouse_down_out(cx.listener(|this, _: &MouseDownEvent, _, cx| {
+                    this.menu = None;
+                    cx.notify();
+                })))
                 .role(gpui::Role::Menu)
                 .occlude()
                 // As wide as the file list's menu at least.
@@ -1473,7 +1604,7 @@ impl Workspace {
                 .overflow_y_scroll()
                 .py(theme::s_4())
                 .rounded(theme::r_12())
-                .bg(theme::overlay())
+                .bg(if inline { theme::frame_solid() } else { theme::overlay() })
                 .shadow(theme::elev_menu())
                 .ui_font()
                 .text_size(theme::fs_14())

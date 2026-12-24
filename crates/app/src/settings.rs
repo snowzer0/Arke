@@ -965,6 +965,31 @@ impl TableTime {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) enum CommandKind {
+    #[default]
+    Legacy,
+    File,
+    Folder,
+    Group,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(default)]
+pub(crate) struct CommandIcon {
+    pub(crate) path: PathBuf,
+    pub(crate) index: i32,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub(crate) struct CommandBarItem {
+    pub(crate) kind: CommandKind,
+    pub(crate) icon: Option<CommandIcon>,
+    pub(crate) name: String,
+    pub(crate) path: PathBuf,
+    pub(crate) children: Vec<CommandBarItem>,
+}
 /// Every setting. Written by serde, read by `settings/read.rs`, which names each one.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[expect(
@@ -997,6 +1022,11 @@ pub(crate) struct Settings {
     pub(crate) one_tab_per_folder: bool,
     /// A double click on a tab closes it, but for a pinned one (#471).
     pub(crate) double_click_closes_tab: bool,
+    pub(crate) right_click_closes_tab: bool,
+    pub(crate) command_bar: Vec<CommandBarItem>,
+    pub(crate) command_bar_locked: bool,
+    pub(crate) single_line_command_bar: bool,
+    pub(crate) adaptive_tab_width: bool,
     /// What Ctrl+T does (#90).
     pub(crate) new_tab: NewTabAction,
     /// What closing the last tab does (#253, #255).
@@ -1379,6 +1409,11 @@ impl Default for Settings {
             tab_strip_place: TabStripPlace::default(),
             one_tab_per_folder: true,
             double_click_closes_tab: false,
+            right_click_closes_tab: false,
+            command_bar: Vec::new(),
+            command_bar_locked: false,
+            single_line_command_bar: true,
+            adaptive_tab_width: false,
             new_tab: NewTabAction::default(),
             last_tab: LastTabAction::default(),
             density: Density::default(),

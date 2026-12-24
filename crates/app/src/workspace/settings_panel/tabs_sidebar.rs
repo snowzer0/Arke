@@ -53,6 +53,14 @@ pub(super) fn tab_double_click(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> 
     )
 }
 
+pub(super) fn tab_right_click(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    sub_row(
+        t!("settings.right_click_closes_tab"),
+        switch("right-click-closes-tab", p.s.right_click_closes_tab, |st| {
+            st.right_click_closes_tab = !st.right_click_closes_tab;
+        }),
+    )
+}
 pub(super) fn one_tab_per_folder(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
     card(
         Icon::TabOpen,
@@ -214,6 +222,28 @@ pub(super) fn recycle_pinned(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> An
         None,
         switch("recycle-pinned", p.s.recycle_pinned, |st| {
             st.recycle_pinned = !st.recycle_pinned;
+        }),
+    )
+}
+
+pub(super) fn adaptive_tab_width(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    card(
+        Icon::TabOpen,
+        t!("settings.adaptive_tab_width"),
+        None,
+        switch("adaptive-tab-width", p.s.adaptive_tab_width, |st| {
+            st.adaptive_tab_width = !st.adaptive_tab_width;
+        }),
+    )
+}
+
+pub(super) fn single_line_command_bar(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    card(
+        Icon::TabOpen,
+        t!("settings.single_line_command_bar"),
+        None,
+        switch("single-line-command-bar", p.s.single_line_command_bar, |st| {
+            st.single_line_command_bar = !st.single_line_command_bar;
         }),
     )
 }

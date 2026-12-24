@@ -105,6 +105,16 @@ impl Workspace {
         self.close_sub_menu(window, cx);
         self.menu = None;
         match action {
+            SidebarAction::CommandBarOpen(path, folder, index, child) => {
+                if child.is_none() && self.open_command_children(index, path.as_path(), cx) {
+                    return;
+                }
+                if folder {
+                    self.open_folder_tab(path, self.tabs.len(), true, window, cx);
+                } else {
+                    self.open_with_shell(path, cx);
+                }
+            }
             // Its row opens a submenu (`submenu.rs`).
             SidebarAction::MoreOptions(_) => {}
             SidebarAction::ShelfToHere { .. }

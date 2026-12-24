@@ -2469,6 +2469,10 @@ settings.one_tab_per_folder:
   it: Una scheda per cartella
   pl: Jedna karta na folder
   uk: Одна вкладка на папку
+settings.right_click_closes_tab:
+  en: Right-click a tab to close it (Shift + right-click opens the menu)
+  zh-CN: 右键单击关闭标签（按住 Shift 右键打开菜单）
+  zh-TW: 右鍵點擊關閉分頁（按住 Shift 右鍵開啟選單）
 settings.double_click_closes_tab:
   en: Double-click a tab to close it
   zh-TW: 按兩下分頁即可關閉
@@ -7406,3 +7410,11 @@ settings.search_default_arke:
   it: File di Arke
   pl: Pliki samego Arke
   uk: Власні файли Arke
+settings.adaptive_tab_width:
+  en: Adaptive tab width
+  zh-CN: 标签宽度自适应
+  zh-TW: 分頁寬度自適應
+settings.single_line_command_bar:
+  en: Single-line command bar
+  zh-CN: 单行命令栏
+  zh-TW: 單行命令列

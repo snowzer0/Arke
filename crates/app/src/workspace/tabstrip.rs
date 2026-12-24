@@ -339,6 +339,19 @@ impl Workspace {
             .unwrap_or_else(|| theme::scaled_px(200.))
     }
 
+    pub(super) fn strip_tab_width(&self, ix: usize, in_title: bool, window: &Window, cx: &App) -> Pixels {
+        let pinned = self.tabs[ix].pinned;
+        let adaptive = crate::settings::SettingsStore::try_global(cx)
+            .is_some_and(|store| store.read(cx).settings.adaptive_tab_width);
+        if adaptive || (pinned && !in_title) {
+            self.pinned_tab_width(ix, window, cx)
+        } else if pinned {
+            theme::scaled_px(PINNED_TAB_W)
+        } else {
+            self.unpinned_tab_width()
+        }
+    }
+
     /// The width of the pinned tab `ix` on top (#1513): what its title needs beside the icon and
     /// the pin, up to a normal tab's width, so a name is whole while the strip has room and the
     /// pin sits by it. It was a fixed width, which cut a name of ten characters in an empty strip.
@@ -367,13 +380,16 @@ impl Workspace {
             // Pinned tabs are drawn in the smaller size (`TabRow` in `render_tab`).
             window
                 .text_system()
-                .shape_line(title, theme::fs_13(), &[run], None)
+                .shape_line(title, if row.pinned { theme::fs_13() } else { theme::fs_14() }, &[run], None)
                 .width
         };
         // As `render_tab` lays a tab out: the padding, the icon, the title between gaps, the pin.
         let chrome =
             theme::s_8() * 3. + theme::icon() + theme::s_20() + theme::s_6() + theme::s_2();
-        (text + chrome).clamp(theme::scaled_px(TITLE_TAB_MIN_W), widest)
+        let chrome = if row.pinned { chrome } else {
+            theme::s_8() * 2. + theme::icon() + theme::s_6() + close_room()
+        };
+        (text + chrome).clamp(theme::scaled_px(TITLE_TAB_MIN_W).min(widest), widest)
     }
 
     /// The tab `ix` on top is about to be closed with the mouse: the tabs left keep its width.

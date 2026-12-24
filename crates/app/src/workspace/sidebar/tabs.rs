@@ -5,7 +5,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use gpui::{
-    AnimationExt, AnyElement, App, ClickEvent, Context, Div, MouseButton, MouseDownEvent, Pixels,
+    AnimationExt, AnyElement, App, ClickEvent, Context, Div, MouseButton, MouseDownEvent, MouseUpEvent, Pixels,
     SharedString, Stateful, Window, div, prelude::*, px, svg,
 };
 use rust_i18n::t;
@@ -418,13 +418,20 @@ impl Sidebar {
         pane: usize,
         custom: Option<Arc<gpui::RenderImage>>,
     ) -> AnyElement {
+        Self::tab_folder_icon(custom, || tab.folder_icon(pane))
+    }
+
+    pub(in crate::workspace) fn tab_folder_icon(
+        custom: Option<Arc<gpui::RenderImage>>,
+        fallback: impl FnOnce() -> AnyElement,
+    ) -> AnyElement {
         match custom {
             Some(image) => gpui::img(image)
                 .size(theme::icon())
                 .flex_none()
                 .object_fit(gpui::ObjectFit::Contain)
                 .into_any_element(),
-            None => tab.folder_icon(pane),
+            None => fallback(),
         }
     }
 
@@ -611,11 +618,20 @@ impl Sidebar {
                     }
                 }),
             )
-            .on_mouse_down(
+            .on_mouse_up(
                 MouseButton::Right,
-                self.on_window(move |this, e: &MouseDownEvent, _, cx| {
-                    let items = this.tab_menu(ix, cx);
-                    this.open_sidebar_menu(e.position, items, cx);
+                self.on_window(move |this, e: &MouseUpEvent, window, cx| {
+                    cx.stop_propagation();
+                    let close = cx.try_global::<crate::settings::GlobalSettings>()
+                        .is_some_and(|g| g.0.read(cx).settings.right_click_closes_tab);
+                    if close && !e.modifiers.shift {
+                        if !this.tabs.get(ix).is_some_and(|t| t.pinned) {
+                            this.close_tab_with_mouse(ix, window, cx);
+                        }
+                    } else {
+                        let items = this.tab_menu(ix, cx);
+                        this.open_sidebar_menu(e.position, items, cx);
+                    }
                 }),
             );
         // Title on the drag preview; both sides for dual pane.

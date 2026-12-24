@@ -27,6 +27,7 @@ use crate::settings::{SettingsStore, TabLayout};
 use crate::theme::{self, UiFont as _};
 
 mod arrange;
+mod command_bar;
 mod dialogs;
 mod drag_watch;
 mod edit_layout;
@@ -473,6 +474,12 @@ pub(crate) struct Workspace {
     tab_layout: Rc<std::cell::RefCell<tabmove::TabLayoutCache>>,
     /// Tabs on top: the strip's scroll and hover (`tabstrip.rs` keeps it).
     strip: tabstrip::Strip,
+    command_editor: Option<Entity<command_bar::Editor>>,
+    command_icons: command_bar::IconCache,
+    command_break: Rc<std::cell::Cell<Option<usize>>>,
+    command_success: Option<std::time::Instant>,
+    command_visible: Rc<std::cell::Cell<usize>>,
+    command_overflow_anchor: Rc<std::cell::Cell<gpui::Point<gpui::Pixels>>>,
     /// The layout editor while it is open (`edit_layout.rs`).
     edit: Option<edit_layout::Editor>,
     /// Redraws when the shared state the window draws from changes (any window may change it):
@@ -732,6 +739,12 @@ impl Workspace {
             tab_drag: tabdrag::TabDrag::default(),
             tab_layout: Rc::default(),
             strip: tabstrip::Strip::default(),
+            command_editor: None,
+            command_icons: Default::default(),
+            command_break: Rc::new(std::cell::Cell::new(None)),
+            command_success: None,
+            command_visible: Rc::new(std::cell::Cell::new(usize::MAX)),
+            command_overflow_anchor: Default::default(),
             edit: None,
             _redraw: redraw,
             last_viewport_width: crate::theme::scaled_px(1200.),
