@@ -84,11 +84,14 @@ pub(crate) enum Item {
     SidebarToggle,
     Paste,
     NewFolder,
-    /// Copy to and Move to the other side, in split view (one item, as their divider ends them).
+    /// Copy to the other side in split view.
     Peer,
+    CutToPeer,
     Open,
     Cut,
     Copy,
+    CopyPath,
+    FileHash,
     Rename,
     Delete,
     Sort,
@@ -123,9 +126,12 @@ impl Region {
                 Item::Paste,
                 Item::NewFolder,
                 Item::Peer,
+                Item::CutToPeer,
                 Item::Open,
                 Item::Cut,
                 Item::Copy,
+                Item::CopyPath,
+                Item::FileHash,
                 Item::Rename,
                 Item::Delete,
             ],
@@ -197,7 +203,7 @@ impl Area {
 
 impl Item {
     /// Every item.
-    pub(crate) const ALL: [Self; 26] = [
+    pub(crate) const ALL: [Self; 29] = [
         Self::Back,
         Self::Forward,
         Self::Refresh,
@@ -206,9 +212,12 @@ impl Item {
         Self::Paste,
         Self::NewFolder,
         Self::Peer,
+        Self::CutToPeer,
         Self::Open,
         Self::Cut,
         Self::Copy,
+        Self::CopyPath,
+        Self::FileHash,
         Self::Rename,
         Self::Delete,
         Self::Sort,
@@ -237,9 +246,12 @@ impl Item {
             Self::Paste => "paste",
             Self::NewFolder => "new_folder",
             Self::Peer => "peer",
+            Self::CutToPeer => "cut-to-peer",
             Self::Open => "open",
             Self::Cut => "cut",
             Self::Copy => "copy",
+            Self::CopyPath => "copy-path",
+            Self::FileHash => "file-hash",
             Self::Rename => "rename",
             Self::Delete => "delete",
             Self::Sort => "sort",
@@ -267,9 +279,12 @@ impl Item {
             Self::Paste
             | Self::NewFolder
             | Self::Peer
+            | Self::CutToPeer
             | Self::Open
             | Self::Cut
             | Self::Copy
+            | Self::CopyPath
+            | Self::FileHash
             | Self::Rename
             | Self::Delete => Region::PaneActions,
             Self::Sort | Self::View | Self::Sync | Self::Compare | Self::Preview | Self::Split => {
@@ -310,10 +325,13 @@ impl Item {
             Self::SidebarToggle => t!("layout.sidebar_toggle"),
             Self::Paste => t!("ctx.paste"),
             Self::NewFolder => t!("ctx.new_folder"),
-            Self::Peer => t!("layout.peer"),
+            Self::Peer => t!("menu.copy_to_other_pane"),
+            Self::CutToPeer => t!("sel.cut_peer"),
             Self::Open => t!("sel.open"),
             Self::Cut => t!("sel.cut"),
             Self::Copy => t!("sel.copy"),
+            Self::CopyPath => t!("menu.copy_path"),
+            Self::FileHash => t!("sel.file_hash"),
             Self::Rename => t!("sel.rename"),
             Self::Delete => t!("sel.delete"),
             Self::Sort => t!("view.sort"),
@@ -367,10 +385,13 @@ impl Item {
             "edit-layout" => Self::EditLayout,
             "paste" => Self::Paste,
             "new-folder" => Self::NewFolder,
-            "sel-copy-peer" | "sel-move-peer" => Self::Peer,
+            "sel-copy-peer" => Self::Peer,
+            "sel-move-peer" => Self::CutToPeer,
             "sel-open" => Self::Open,
             "sel-cut" => Self::Cut,
             "sel-copy" => Self::Copy,
+            "sel-copy-path" => Self::CopyPath,
+            "sel-file-hash" => Self::FileHash,
             "sel-rename" => Self::Rename,
             "sel-delete" => Self::Delete,
             "sort-options" => Self::Sort,
@@ -919,7 +940,7 @@ mod tests {
                 assert!(item.region().items().contains(&item), "{item:?}");
             }
         }
-        assert_eq!(Item::of_button("sel-move-peer"), Some(Item::Peer));
+        assert_eq!(Item::of_button("sel-move-peer"), Some(Item::CutToPeer));
         assert_eq!(Item::of_button("view-options"), Some(Item::View));
         assert_eq!(Item::of_button("up"), None);
         assert_eq!(Item::of_button("row-more"), None);

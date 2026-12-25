@@ -889,6 +889,14 @@ pub(super) static ROWS: &[Row] = &[
     )
     .holds(on_off!(remember_folder_views)),
     Row::new(
+        (P::Browsing, G::ViewSort, 51),
+        "folder-column-order",
+        "settings.remember_folder_column_order",
+        sorting::folder_column_order,
+    )
+    .sub()
+    .holds(on_off!(remember_folder_column_order)),
+    Row::new(
         (P::Browsing, G::Details, 10),
         "columns",
         "settings.columns",
@@ -923,6 +931,13 @@ pub(super) static ROWS: &[Row] = &[
             )
         },
     })),
+    Row::new(
+        (P::Browsing, G::Details, 15),
+        "auto-fit-columns",
+        "settings.auto_fit_columns",
+        sorting::auto_fit_columns,
+    )
+    .holds(on_off!(auto_fit_columns)),
     Row::new(
         (P::Browsing, G::Details, 20),
         "dates",

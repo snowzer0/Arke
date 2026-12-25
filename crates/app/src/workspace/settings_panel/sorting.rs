@@ -10,7 +10,8 @@ use gpui::{
 use rust_i18n::t;
 
 use super::rows::{
-    Flag, card, choice, choice_flagged, readable, set, sub_row, switch, text_button, two_controls,
+    Flag, card, choice, choice_flagged, readable, set, sub_row, sub_row_with, switch, text_button,
+    two_controls,
 };
 use super::{Page, SettingsPanel};
 use crate::a11y::A11yExt as _;
@@ -291,6 +292,16 @@ pub(super) fn folder_views(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> Any
     )
 }
 
+pub(super) fn folder_column_order(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    sub_row_with(
+        t!("settings.remember_folder_column_order"),
+        Some(t!("settings.remember_folder_column_order_desc")),
+        switch("folder-column-order", p.s.remember_folder_column_order, |st| {
+            st.remember_folder_column_order = !st.remember_folder_column_order;
+        }),
+    )
+}
+
 pub(super) fn columns(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement {
     div()
         .debug_selector(|| "columns-card".to_owned())
@@ -301,6 +312,17 @@ pub(super) fn columns(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyEleme
             column_toggles(p, cx),
         ))
         .into_any_element()
+}
+
+pub(super) fn auto_fit_columns(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    card(
+        Icon::ViewColumns,
+        t!("settings.auto_fit_columns"),
+        None,
+        switch("auto-fit-columns", p.s.auto_fit_columns, |st| {
+            st.auto_fit_columns = !st.auto_fit_columns;
+        }),
+    )
 }
 
 /// Short or full dates, each with the time now written that way.

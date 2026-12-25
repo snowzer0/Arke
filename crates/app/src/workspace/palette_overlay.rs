@@ -80,14 +80,6 @@ impl Workspace {
                     });
                 }
             };
-        for (ix, tab) in self.tabs.iter().enumerate() {
-            if ix == self.active {
-                continue;
-            }
-            if let Some(path) = tab.view().read(cx).display_path() {
-                push(shown_text(path), None, Target::Tab(ix), Source::Tab);
-            }
-        }
         // The current folder is already the first entry ("New tab here"); do not list it again.
         let recent = SettingsStore::global(cx)
             .read(cx)
@@ -102,6 +94,14 @@ impl Workspace {
                 Target::Path(path.clone()),
                 Source::Recent,
             );
+        }
+        for (ix, tab) in self.tabs.iter().enumerate() {
+            if ix == self.active {
+                continue;
+            }
+            if let Some(path) = tab.view().read(cx).display_path() {
+                push(shown_text(path), None, Target::Tab(ix), Source::Tab);
+            }
         }
         for place in self.active_view().read(cx).places.iter() {
             push(

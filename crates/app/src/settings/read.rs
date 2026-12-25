@@ -70,6 +70,10 @@ macro_rules! settings {
     ) => {
         /// The settings in `keys`: the defaults, with what the file holds on top.
         fn from_keys(mut keys: Map<String, Value>) -> serde_json::Result<Settings> {
+            if !keys.contains_key("auto_fit_columns") && let Some(value) = keys.remove("auto_fit_name_column") {
+                keys.insert("auto_fit_columns".into(), value);
+            }
+            keys.remove("auto_fit_name_column");
             let mut settings = Settings::default();
             let Settings {
                 version,
@@ -111,11 +115,11 @@ settings! {
         sidebar_peek sidebar_follow
         layout_tip_seen font background_image background_opacity ui_scale sidebar_width
         sidebar_split show_hidden show_extensions show_thumbnails network_thumbnails
-        sort_descending default_icon_size remember_folder_views keep_running open_folders_in_arke
+        sort_descending default_icon_size remember_folder_views remember_folder_column_order keep_running open_folders_in_arke
         win_e_opens_arke single_window swipe_nav fast_recycle fast_copy confirm_recycle
         warn_extension_change queue_same_drive verify_copies external_copy double_click_up
         folder_sizes hide_dotfiles show_protected single_click point_to_select show_checkboxes
-        status_chip group_rows group_folders_own details_tree full_dates show_modified show_created column_widths
+        status_chip group_rows group_folders_own details_tree auto_fit_columns full_dates show_modified show_created column_widths
         preview_width preview_room preview_split preview_info_hidden look_width look_height video_volume
         video_muted column_view_widths
         show_type show_size show_extension show_attributes show_link_target show_dimensions

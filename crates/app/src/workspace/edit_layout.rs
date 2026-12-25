@@ -78,6 +78,9 @@ pub(in crate::workspace) const fn item_icon(item: Item) -> Icon {
         Item::Paste => Icon::Paste,
         Item::NewFolder => Icon::FolderPlus,
         Item::Peer | Item::Copy => Icon::Copy,
+        Item::CutToPeer => Icon::Cut,
+        Item::CopyPath => Icon::CopyPath,
+        Item::FileHash => Icon::FileHash,
         Item::Open => Icon::Open,
         Item::Cut => Icon::Cut,
         Item::Delete | Item::RecycleBin => Icon::Trash,
@@ -118,9 +121,18 @@ impl Scene {
         let folder = matches!(item, Item::Paste | Item::NewFolder);
         let selection = matches!(
             item,
-            Item::Open | Item::Cut | Item::Copy | Item::Rename | Item::Delete
+            Item::Open
+                | Item::Cut
+                | Item::Copy
+                | Item::CopyPath
+                | Item::FileHash
+                | Item::Rename
+                | Item::Delete
         );
-        let split = matches!(item, Item::Peer | Item::Sync | Item::Compare);
+        let split = matches!(
+            item,
+            Item::Peer | Item::CutToPeer | Item::Sync | Item::Compare
+        );
         match self {
             Self::All => true,
             Self::Plain => !selection && !split,
@@ -708,8 +720,14 @@ fn over<E: Styled>(el: E, bounds: Bounds<Pixels>) -> E {
 /// locale key saying which.
 const fn context(item: Item) -> Option<&'static str> {
     Some(match item {
-        Item::Open | Item::Cut | Item::Copy | Item::Rename | Item::Delete => "layout.tag_selection",
-        Item::Peer | Item::Sync | Item::Compare => "layout.tag_split",
+        Item::Open
+        | Item::Cut
+        | Item::Copy
+        | Item::CopyPath
+        | Item::FileHash
+        | Item::Rename
+        | Item::Delete => "layout.tag_selection",
+        Item::Peer | Item::CutToPeer | Item::Sync | Item::Compare => "layout.tag_split",
         Item::Paste => "layout.tag_paste",
         _ => return None,
     })

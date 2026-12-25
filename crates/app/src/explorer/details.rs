@@ -58,6 +58,12 @@ struct LinkTargets {
 /// where the folder's links point. Only this module changes it; the layout asks whether a drag
 /// holds Name's width.
 pub(super) struct DetailsView {
+    /// A folder open or refresh starts a scan once its listing is complete.
+    pub(super) fit_columns_on_listing: bool,
+    /// The next row to measure and each column's widest cell so far, local to this pane.
+    fit_columns_next: Option<usize>,
+    auto_widths: [Option<Pixels>; Col::ALL.len()],
+    folder_order: Option<[Col; Col::MOVABLE.len()]>,
     /// Column widths were dragged but not saved yet (saved on release).
     resized: bool,
     /// Pressed on a column divider: which column, where (x), and its width then.
@@ -71,6 +77,10 @@ pub(super) struct DetailsView {
 impl DetailsView {
     pub(super) fn new() -> Self {
         Self {
+            fit_columns_on_listing: false,
+            fit_columns_next: None,
+            auto_widths: [None; Col::ALL.len()],
+            folder_order: None,
             resized: false,
             drag: None,
             link_targets: LinkTargets::default(),
@@ -126,20 +136,32 @@ impl Explorer {
 
     /// `col`'s width here: the folder's own (#732), or the app-wide one.
     pub(super) fn col_width(&self, col: Col) -> Pixels {
-        self.folder_columns()
-            .map_or_else(|| crate::prefs::width(col), |own| own.width(col))
+        self.auto_width(col).unwrap_or_else(|| {
+            self.folder_columns()
+                .map_or_else(|| crate::prefs::width(col), |own| own.width(col))
+        })
     }
 
     /// The width the user gave `col` here (`None`: its default).
     pub(super) fn col_user_width(&self, col: Col) -> Option<Pixels> {
-        self.folder_columns()
-            .map_or_else(|| crate::prefs::user_width(col), |own| own.user_width(col))
+        self.auto_width(col).or_else(|| {
+            self.folder_columns()
+                .map_or_else(|| crate::prefs::user_width(col), |own| own.user_width(col))
+        })
+    }
+
+    fn auto_width(&self, col: Col) -> Option<Pixels> {
+        if self.view_mode != ViewMode::Details || self.search.mode {
+            return None;
+        }
+        self.details.auto_widths[col as usize]
     }
 
     /// The Details columns after Name here, left to right (shown or not).
     pub(super) fn col_order(&self) -> [Col; Col::MOVABLE.len()] {
-        self.folder_columns()
-            .map_or_else(crate::prefs::order, crate::prefs::FolderColumns::order)
+        self.details
+            .folder_order
+            .unwrap_or_else(crate::prefs::order)
     }
 
     /// The Details columns after Name that are switched on, left to right. A split pane is half
@@ -517,8 +539,7 @@ impl Explorer {
         self.resizable(cell, col, cx).into_any_element()
     }
 
-    /// A header was dropped on `target`: move `moved` there and save the order, for the folder
-    /// shown while it remembers its view (#1020), otherwise app-wide.
+    /// Move the header in the current order and save it in the selected scope.
     fn move_column(&mut self, moved: Col, target: Col, cx: &mut Context<Self>) {
         let current = self.col_order();
         let order = crate::prefs::reordered(current, moved, target);
@@ -526,9 +547,21 @@ impl Explorer {
             return;
         }
         log::info!("column order: {order:?}");
-        if let Some(columns) = self.own_columns_mut() {
-            columns.set_order(order);
-            self.remember_columns(cx);
+        self.set_column_order(order, cx);
+    }
+
+    pub(super) fn set_column_order(
+        &mut self,
+        order: [Col; Col::MOVABLE.len()],
+        cx: &mut Context<Self>,
+    ) {
+        if self.remembers_column_order(cx)
+            && let Some(path) = self.current_path()
+        {
+            crate::folder_views::FolderViewStore::global(cx).update(cx, |store, cx| {
+                store.record_column_order(path, order, cx);
+            });
+            self.details.folder_order = Some(order);
             cx.notify();
             return;
         }
@@ -537,9 +570,29 @@ impl Explorer {
         });
     }
 
+    fn remembers_column_order(&self, cx: &gpui::App) -> bool {
+        !self.search.mode
+            && self.bench.is_none()
+            && crate::settings::SettingsStore::try_global(cx)
+                .is_some_and(|store| store.read(cx).settings.remember_folder_column_order)
+    }
+
+    pub(super) fn sync_column_order(&mut self, cx: &mut Context<Self>) {
+        self.details.folder_order = if self.remembers_column_order(cx) {
+            self.current_path().and_then(|path| {
+                crate::folder_views::FolderViewStore::global(cx)
+                    .read(cx)
+                    .column_order(path)
+            })
+        } else {
+            None
+        };
+    }
+
     /// Sizes `col` (`None`: its default) while it is dragged or fitted: the folder's own column
     /// while it remembers its view (#732), otherwise the app-wide one every window draws.
     fn size_column(&mut self, col: Col, width: Option<Pixels>, cx: &mut Context<Self>) {
+        self.details.auto_widths[col as usize] = None;
         if let Some(columns) = self.own_columns_mut() {
             columns.set_width(col, width);
             cx.notify();
@@ -611,6 +664,88 @@ impl Explorer {
         true
     }
 
+    /// Measure the whole listing in short batches so a large folder doesn't block the UI.
+    pub(super) fn fit_columns_if_needed(&mut self, window: &Window, cx: &Context<Self>) {
+        if !crate::settings::SettingsStore::try_global(cx)
+            .is_some_and(|store| store.read(cx).settings.auto_fit_columns)
+        {
+            self.details.fit_columns_on_listing = false;
+            self.details.fit_columns_next = None;
+            self.details.auto_widths.fill(None);
+            return;
+        }
+        if self.details.fit_columns_on_listing {
+            if !self.model.as_ref().is_some_and(|model| model.complete) {
+                return;
+            }
+            self.details.fit_columns_on_listing = false;
+            self.details.auto_widths.fill(None);
+            if self.view_mode != ViewMode::Details || self.search.mode || self.failed.is_some() {
+                self.details.fit_columns_next = None;
+                return;
+            }
+            self.details.fit_columns_next = Some(0);
+            for col in std::iter::once(Col::Name)
+                .chain(self.col_order())
+                .chain(Col::OF_ZIP)
+            {
+                if !self.col_shown(col) {
+                    continue;
+                }
+                self.details.auto_widths[col as usize] =
+                    Some((self.column_header_width(col, window) + theme::s_4()).ceil());
+            }
+        }
+        let Some(start) = self.details.fit_columns_next else {
+            return;
+        };
+        if self.view_mode != ViewMode::Details || self.search.mode || self.failed.is_some() {
+            self.details.fit_columns_next = None;
+            self.details.auto_widths.fill(None);
+            return;
+        }
+        let Some(view) = self.view() else {
+            return;
+        };
+        let tree = self.tree_active();
+        let columns: Vec<_> = Col::ALL
+            .into_iter()
+            .filter(|col| self.details.auto_widths[*col as usize].is_some())
+            .collect();
+        let started = std::time::Instant::now();
+        let mut next = start;
+        let text_w =
+            |text: &str, size: Pixels| text_width(window, text, size, gpui::FontWeight::NORMAL);
+        for (ix, entry) in view.iter().enumerate().skip(start) {
+            for &col in &columns {
+                let width = if col == Col::Name {
+                    self.name_cell_width(ix, entry, tree, &text_w)
+                } else {
+                    self.cell_text_width(col, entry, &text_w)
+                };
+                let cell = &mut self.details.auto_widths[col as usize];
+                *cell = Some(cell.unwrap_or_default().max((width + theme::s_4()).ceil()));
+            }
+            next = ix + 1;
+            if started.elapsed() >= std::time::Duration::from_millis(3) {
+                break;
+            }
+        }
+        self.details.fit_columns_next = (next < view.len()).then_some(next);
+        if self.details.fit_columns_next.is_some() {
+            window.request_animation_frame();
+        }
+    }
+
+    fn column_header_width(&self, col: Col, window: &Window) -> Pixels {
+        let mut header = text_width(window, &col.label(), theme::fs_12(), theme::FW_STRONG)
+            + (theme::s_4() + theme::icon_sm()) * 2.;
+        if col == Col::Name {
+            header += self.name_lead(self.tree_active().then_some(0));
+        }
+        header
+    }
+
     /// The width `col` needs for its header and the rows on screen (`None` without rows).
     fn content_width(&self, col: Col, window: &Window) -> Option<Pixels> {
         let measure = |text: &str, size: Pixels, weight: gpui::FontWeight| {
@@ -627,11 +762,7 @@ impl Explorer {
         }
         // The header: its label (semibold, as the primary sort key draws it) with room for the
         // sort arrow and the key's place.
-        let mut header = measure(&col.label(), theme::fs_12(), theme::FW_STRONG)
-            + (theme::s_4() + theme::icon_sm()) * 2.;
-        if col == Col::Name {
-            header += self.name_lead(self.tree_active().then_some(0));
-        }
+        let header = self.column_header_width(col, window);
         // A little air so subpixel rounding never truncates the widest text.
         let widest = widths.into_iter().fold(header, Ord::max);
         Some((widest + theme::s_4()).ceil())
@@ -662,6 +793,20 @@ impl Explorer {
             .text(time, full, self.services.shell.as_ref())
     }
 
+    fn name_cell_width(
+        &self,
+        ix: usize,
+        entry: &Entry,
+        tree: bool,
+        text_w: &dyn Fn(&str, Pixels) -> Pixels,
+    ) -> Pixels {
+        let depth = tree.then(|| self.tree_row(ix).depth);
+        let badge = self
+            .compare_mark(&entry.name)
+            .map_or(px(0.), |_| theme::s_12() + crate::theme::scaled_px(64.));
+        self.name_lead(depth) + self.cell_text_width(Col::Name, entry, text_w) + badge
+    }
+
     /// Widths of `col`'s cells in the Details rows on screen, measured with `text_w`.
     fn detail_cell_widths(
         &self,
@@ -679,12 +824,7 @@ impl Explorer {
                 break;
             };
             widths.push(if col == Col::Name {
-                let depth = tree.then(|| self.tree_row(ix).depth);
-                // Room for a compare badge ("Only here", "Newer"…) after the name.
-                let badge = self
-                    .compare_mark(&entry.name)
-                    .map_or(px(0.), |_| theme::s_12() + crate::theme::scaled_px(64.));
-                self.name_lead(depth) + self.cell_text_width(col, entry, text_w) + badge
+                self.name_cell_width(ix, entry, tree, text_w)
             } else {
                 self.cell_text_width(col, entry, text_w)
             });

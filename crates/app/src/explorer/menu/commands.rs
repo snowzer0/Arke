@@ -198,6 +198,7 @@ impl Explorer {
             C::CollapseAllGroups => self.collapse_all_groups(cx),
             C::ExpandAllGroups => self.expand_all_groups(cx),
             C::CopyPath => self.copy_paths(&targets, cx),
+            C::FileHash => self.open_file_hashes(targets, cx),
             C::CopyRelativePath => self.copy_relative_paths(&targets),
             C::CopyAddress => self.copy_address(&targets),
             C::EditAddress => self.start_edit_path(window, cx),
@@ -356,15 +357,7 @@ impl Explorer {
                 self.fit_all_columns(window, cx);
             }
             C::ResetColumnOrder => {
-                if let Some(columns) = self.own_columns_mut() {
-                    columns.set_order(crate::prefs::Col::MOVABLE);
-                    self.remember_columns(cx);
-                    cx.notify();
-                } else {
-                    SettingsStore::global(cx).update(cx, |store, cx| {
-                        store.update(|st| st.column_order.clear(), cx);
-                    });
-                }
+                self.set_column_order(crate::prefs::Col::MOVABLE, cx);
             }
             C::ImportSettings => {
                 if let Some((path, false)) = targets.first().cloned() {

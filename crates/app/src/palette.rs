@@ -34,7 +34,7 @@ actions!(palette, [PaletteUp, PaletteDown, PaletteSplit]);
 
 const CONTEXT: &str = "LocationPalette";
 /// Max rows
-const MAX_ROWS: usize = 8;
+const MAX_ROWS: usize = 51;
 /// Max rows when searching commands
 const COMMAND_ROWS: usize = 10;
 
@@ -121,6 +121,8 @@ pub(crate) struct LocationPalette {
     command_mode: bool,
     shell: Arc<dyn Shell>,
     rows: Vec<Row>,
+    scroll: gpui::ScrollHandle,
+    scrollbar: crate::scrollbar::ScrollbarDrag,
     pub(crate) highlighted: usize,
     _subscriptions: Vec<Subscription>,
 }
@@ -151,6 +153,8 @@ impl LocationPalette {
             command_mode: false,
             shell,
             rows: Vec::new(),
+            scroll: gpui::ScrollHandle::new(),
+            scrollbar: crate::scrollbar::ScrollbarDrag::default(),
             highlighted: 0,
             _subscriptions: vec![subscription],
         };
@@ -289,11 +293,13 @@ impl LocationPalette {
 
     fn up(&mut self, _: &PaletteUp, _: &mut Window, cx: &mut Context<Self>) {
         self.highlighted = self.highlighted.saturating_sub(1);
+        self.scroll.scroll_to_item(self.highlighted);
         cx.notify();
     }
 
     fn down(&mut self, _: &PaletteDown, _: &mut Window, cx: &mut Context<Self>) {
         self.highlighted = (self.highlighted + 1).min(self.rows.len().saturating_sub(1));
+        self.scroll.scroll_to_item(self.highlighted);
         cx.notify();
     }
 
@@ -577,7 +583,12 @@ impl Render for LocationPalette {
             )
             .child(
                 div()
+                    .relative()
+                    .child(div()
                     .id("palette-results")
+                    .max_h((theme::s_32() + theme::s_4()) * 12. + theme::s_8())
+                    .overflow_y_scroll()
+                    .track_scroll(&self.scroll)
                     .role(gpui::Role::ListBox)
                     .aria_label(t!("a11y.results"))
                     .aria_size_of_set(count)
@@ -595,7 +606,8 @@ impl Render for LocationPalette {
                                 .child(t!("palette.no_match").to_string()),
                         )
                     })
-                    .children(rows),
+                    .children(rows))
+                    .child(crate::scrollbar::scrollbar(self.scroll.clone(), self.scrollbar.clone())),
             )
             .child(Self::render_footer(self.command_mode, cx))
     }

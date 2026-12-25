@@ -276,8 +276,8 @@ impl Col {
     }
 }
 
-/// The Details columns one folder has of its own (#732, #1020): which are shown, in what order
-/// and how wide. With "Remember view for each folder" on, changing the columns in a folder gives
+/// The Details columns one folder has of its own (#732, #1020): which are shown and how wide.
+/// With "Remember view for each folder" on, changing the columns in a folder gives
 /// it these, started from the app-wide ones; a folder without them shows the app-wide ones, which
 /// stay the defaults Settings changes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -317,13 +317,10 @@ impl FolderColumns {
         }
     }
 
-    /// The columns after Name, left to right (shown or not).
+    /// Legacy column order, read from old folder views files.
+    #[cfg(test)]
     pub(crate) const fn order(&self) -> [Col; Col::MOVABLE.len()] {
         self.order
-    }
-
-    pub(crate) const fn set_order(&mut self, order: [Col; Col::MOVABLE.len()]) {
-        self.order = order;
     }
 
     /// The width the user gave `col` here (`None`: its default).

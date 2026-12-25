@@ -331,6 +331,15 @@ impl Explorer {
         // The background menu has "Sort by" anyway, and while searching there is no Sort.
         let from_more = std::mem::take(&mut self.row_fold.menu_from_more);
         let row = self.row_fold.row.filter(|_| from_more);
+        if from_more
+            && self.display.bar.shows(crate::layout::Item::FileHash)
+            && targets.iter().any(|(_, dir)| !dir)
+        {
+            add_rows(
+                &mut entries,
+                vec![item(t!("sel.file_hash"), None, MenuCommand::FileHash)],
+            );
+        }
         if row.is_some_and(|row| row.sort_folded()) && !self.search.mode && !targets.is_empty() {
             add_rows(
                 &mut entries,

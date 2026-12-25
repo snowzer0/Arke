@@ -29,6 +29,7 @@ use crate::theme::{self, UiFont as _};
 pub(super) mod buttons;
 pub(super) mod cells;
 mod context_bar;
+mod file_hash;
 pub(super) mod decor;
 mod flow;
 pub(super) mod list;
@@ -248,6 +249,8 @@ impl Explorer {
             } else {
                 px(0.)
             };
+        self.sync_column_order(cx);
+        self.fit_columns_if_needed(window, cx);
         self.measured.fit = self.compute_fit(self.measured.paper_width, window_w);
         self.measured.pane_width = self.measured.paper_width
             - if self.display.preview_pane && self.measured.fit.preview {

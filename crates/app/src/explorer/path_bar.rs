@@ -13,7 +13,7 @@
 //!   menu opens under the bar, or above it when there is no room below.
 //! - While typing, matching folders show below: Up/Down to pick, Tab to complete, Enter to go.
 //! - A ⌄ button ends the bar (Alt+Down or F4 in the box): the folders visited or typed lately,
-//!   newest first, each once, up to 20, from the settings' `recent`; its last row clears them.
+//!   newest first, each once, up to 50, from the settings' `recent`; its last row clears them.
 //! - With the tabs in the title bar, a magnifier ends the bar: it (or Ctrl+F) turns the same box
 //!   into the pane's search box (`explorer/top_bar.rs`).
 //! - The Home page has the bar too, reading "Home" (#479, `Explorer::render_home_path_row`): it
@@ -129,15 +129,12 @@ enum Go {
     ClearHistory,
 }
 
-/// How many recent locations the list shows.
-const RECENT_SHOWN: usize = 20;
-
 /// The locations the recent list shows: `recent` (newest first, as the settings keep it) with each
-/// place once, however it was spelled, and no more than [`RECENT_SHOWN`].
+/// place once, however it was spelled, up to the session's history limit.
 fn recent_locations(recent: &[PathBuf]) -> Vec<PathBuf> {
     let mut shown: Vec<PathBuf> = Vec::new();
     for path in recent {
-        if shown.len() == RECENT_SHOWN {
+        if shown.len() == crate::settings::RECENT_MAX {
             break;
         }
         if !shown.iter().any(|p| arke_core::path::same(p, path)) {
@@ -2223,17 +2220,17 @@ mod tests {
 
     #[test]
     #[cfg_attr(not(windows), ignore = "Windows folder names ignore case")]
-    fn the_recent_list_shows_each_place_once_and_at_most_twenty() {
+    fn the_recent_list_shows_each_place_once_and_at_most_fifty() {
         let paths = |list: &[&str]| list.iter().map(PathBuf::from).collect::<Vec<_>>();
         assert_eq!(
             recent_locations(&paths(&[r"C:\a", r"c:\A\", r"C:\b", r"C:\a"])),
             paths(&[r"C:\a", r"C:\b"])
         );
-        let many: Vec<PathBuf> = (0..50)
+        let many: Vec<PathBuf> = (0..60)
             .map(|n| PathBuf::from(format!(r"D:\f{n}")))
             .collect();
         let shown = recent_locations(&many);
-        assert_eq!(shown.len(), RECENT_SHOWN);
+        assert_eq!(shown.len(), 50);
         assert_eq!(shown[0], many[0], "newest first, as kept");
         assert!(recent_locations(&[]).is_empty());
     }

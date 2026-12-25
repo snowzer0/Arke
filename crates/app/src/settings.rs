@@ -1178,6 +1178,7 @@ pub(crate) struct Settings {
     /// Remember the view and sort for each folder (`folder_views.rs`), like Windows File Explorer.
     /// Off: every tab keeps its own view and sort, following the defaults until changed.
     pub(crate) remember_folder_views: bool,
+    pub(crate) remember_folder_column_order: bool,
     /// Keep running in the background after the last window closes, for faster reopening.
     pub(crate) keep_running: bool,
     /// Show folders opened from anywhere in Arke instead of File Explorer (`platform/src/windows/takeover.rs`).
@@ -1248,6 +1249,7 @@ pub(crate) struct Settings {
     pub(crate) group_folders_own: bool,
     /// Details view: folders get an expand arrow and list their contents indented below them.
     pub(crate) details_tree: bool,
+    pub(crate) auto_fit_columns: bool,
     /// Full date and time for modified dates instead of the short form ("Today 07:49").
     pub(crate) full_dates: bool,
     /// Visible columns in details view.
@@ -1476,6 +1478,7 @@ impl Default for Settings {
             default_view: ViewMode::default(),
             default_icon_size: IconSize::default(),
             remember_folder_views: true,
+            remember_folder_column_order: false,
             keep_running: true,
             open_folders_in_arke: false,
             win_e_opens_arke: false,
@@ -1553,6 +1556,7 @@ impl Default for Settings {
             group_by: None,
             group_folders_own: false,
             details_tree: false,
+            auto_fit_columns: false,
             autostart: false,
             start_menu: false,
             start_menu_offered: false,

@@ -228,8 +228,8 @@ struct StoredColumns {
     /// The columns after Name that are shown.
     #[serde(default)]
     shown: Vec<String>,
-    /// The columns after Name, left to right.
-    #[serde(default)]
+    /// Legacy order, migrated to the independent column order list on load.
+    #[serde(default, skip_serializing)]
     order: Vec<String>,
     /// Widths given, in px.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
@@ -238,10 +238,10 @@ struct StoredColumns {
 
 impl StoredColumns {
     fn from_columns(columns: &FolderColumns) -> Self {
-        let (shown, order, widths) = columns.to_keys();
+        let (shown, _, widths) = columns.to_keys();
         Self {
             shown,
-            order,
+            order: Vec::new(),
             widths: widths.into_iter().collect(),
         }
     }
@@ -313,6 +313,8 @@ fn then_keys(primary: SortColumn, stored: &[StoredKey]) -> [Option<SortKey>; MAX
 struct StoredFile {
     version: u32,
     folders: Vec<StoredFolder>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    column_orders: Vec<(String, Vec<String>)>,
 }
 
 struct Slot {
@@ -327,6 +329,7 @@ struct Slot {
 /// least-recently-used cap.
 pub(crate) struct FolderViews {
     slots: HashMap<String, Slot>,
+    column_orders: Vec<(String, Vec<String>)>,
     clock: u64,
     cap: usize,
 }
@@ -342,13 +345,14 @@ impl FolderViews {
     pub(crate) fn with_cap(cap: usize) -> Self {
         Self {
             slots: HashMap::new(),
+            column_orders: Vec::new(),
             clock: 0,
             cap: cap.max(1),
         }
     }
 
     pub(crate) fn len(&self) -> usize {
-        self.slots.len()
+        self.slots.len().max(self.column_orders.len())
     }
 
     #[cfg(test)]
@@ -441,6 +445,7 @@ impl FolderViews {
 
     pub(crate) fn clear(&mut self) {
         self.slots.clear();
+        self.column_orders.clear();
     }
 
     /// Folders from most to least recently used.
@@ -453,6 +458,7 @@ impl FolderViews {
     fn to_file(&self) -> StoredFile {
         StoredFile {
             version: FILE_VERSION,
+            column_orders: self.column_orders.clone(),
             folders: self
                 .by_recency()
                 .into_iter()
@@ -506,8 +512,17 @@ impl FolderViews {
         out
     }
 
+    fn set_column_order(&mut self, key: String, order: Vec<String>) {
+        self.column_orders.retain(|(old, _)| old != &key);
+        self.column_orders.insert(0, (key, order));
+        self.column_orders.truncate(self.cap);
+    }
+
     /// Lay `newer` (recorded before the file finished loading) over what was loaded.
     fn merge_newer(&mut self, newer: &Self) {
+        for (key, order) in newer.column_orders.iter().rev() {
+            self.set_column_order(key.clone(), order.clone());
+        }
         for slot in newer.by_recency().into_iter().rev() {
             self.insert(&slot.path, slot.view);
         }
@@ -516,7 +531,7 @@ impl FolderViews {
 
 /// Parse the file. Entries that can't be read (an unknown view mode from a newer Arke, a mangled
 /// hand edit) are skipped one by one instead of losing every folder.
-fn parse(bytes: &[u8], path: &Path) -> Result<Vec<StoredFolder>, FolderViewsError> {
+fn parse_file(bytes: &[u8], path: &Path) -> Result<StoredFile, FolderViewsError> {
     // Notepad and PowerShell add a byte order mark when saving UTF-8; serde_json rejects it
     let bytes = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(bytes);
     let value: serde_json::Value =
@@ -524,7 +539,7 @@ fn parse(bytes: &[u8], path: &Path) -> Result<Vec<StoredFolder>, FolderViewsErro
             path: path.to_path_buf(),
             source,
         })?;
-    let folders = value
+    let folders: Vec<StoredFolder> = value
         .get("folders")
         .and_then(serde_json::Value::as_array)
         .map_or_default(|list| {
@@ -532,7 +547,37 @@ fn parse(bytes: &[u8], path: &Path) -> Result<Vec<StoredFolder>, FolderViewsErro
                 .filter_map(|v| serde_json::from_value(v.clone()).ok())
                 .collect()
         });
-    Ok(folders)
+    let column_orders = value
+        .get("column_orders")
+        .and_then(serde_json::Value::as_array)
+        .map_or_else(
+            || {
+                // Older files recorded the order alongside the widths.
+                folders
+                    .iter()
+                    .filter_map(|folder: &StoredFolder| {
+                        let columns = folder.columns.as_ref()?;
+                        (!columns.order.is_empty())
+                            .then(|| (folder_key(&folder.path), columns.order.clone()))
+                    })
+                    .collect()
+            },
+            |list| {
+                list.iter()
+                    .filter_map(|item| serde_json::from_value(item.clone()).ok())
+                    .collect()
+            },
+        );
+    Ok(StoredFile {
+        version: FILE_VERSION,
+        folders,
+        column_orders,
+    })
+}
+
+#[cfg(test)]
+fn parse(bytes: &[u8], path: &Path) -> Result<Vec<StoredFolder>, FolderViewsError> {
+    Ok(parse_file(bytes, path)?.folders)
 }
 
 /// Read the file; a missing file is simply an empty memory (first run).
@@ -547,7 +592,12 @@ pub(crate) fn load(path: &Path) -> Result<FolderViews, FolderViewsError> {
             });
         }
     };
-    Ok(FolderViews::from_folders(parse(&bytes, path)?, MAX_FOLDERS))
+    let file = parse_file(&bytes, path)?;
+    let mut views = FolderViews::from_folders(file.folders, MAX_FOLDERS);
+    for (key, order) in file.column_orders.into_iter().take(MAX_FOLDERS).rev() {
+        views.set_column_order(key, order);
+    }
+    Ok(views)
 }
 
 /// Write through a temporary file and a rename, so a crash halfway never leaves a broken file.
@@ -678,6 +728,30 @@ impl FolderViewStore {
     #[cfg(test)]
     pub(crate) fn peek(&self, path: &Path) -> Option<FolderView> {
         self.views.peek(path)
+    }
+
+    pub(crate) fn column_order(
+        &self,
+        path: &Path,
+    ) -> Option<[crate::prefs::Col; crate::prefs::Col::MOVABLE.len()]> {
+        let key = folder_key(path);
+        self.views
+            .column_orders
+            .iter()
+            .find(|(folder, _)| *folder == key)
+            .map(|(_, order)| crate::prefs::parse_order(order))
+    }
+
+    pub(crate) fn record_column_order(
+        &mut self,
+        path: &Path,
+        order: [crate::prefs::Col; crate::prefs::Col::MOVABLE.len()],
+        cx: &mut Context<Self>,
+    ) {
+        self.views
+            .set_column_order(folder_key(path), crate::prefs::order_keys(&order));
+        self.schedule_save(cx);
+        cx.notify();
     }
 
     /// Remember `view` for `path` and save soon. Doesn't notify: open tabs don't change because

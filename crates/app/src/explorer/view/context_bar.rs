@@ -24,7 +24,7 @@ use super::super::{
     PasteFiles, RenameFile, ViewColumns, ViewDetails, ViewMode,
 };
 use super::Tone;
-use super::buttons::{vertical_divider, view_segment as segment};
+use super::buttons::view_segment as segment;
 use super::cells::lists_shares;
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
@@ -522,14 +522,6 @@ impl Explorer {
                 .is_some_and(|ix| layout.shows(ix))
         };
         let actions = &self.display.bar.actions;
-        // The divider that ends Copy to/Move to goes only between them and what follows.
-        let after_peer = actions
-            .iter()
-            .skip_while(|item| **item != Item::Peer)
-            .skip(1)
-            .filter_map(|item| Act::of(*item))
-            .any(&shows)
-            || layout.more();
         let mut row = div()
             .debug_selector(|| "selection-actions".to_owned())
             .relative()
@@ -540,14 +532,44 @@ impl Explorer {
             .gap(theme::s_4())
             .overflow_hidden();
         for item in actions {
-            if *item == Item::Peer {
-                if let Some(peer) = self.render_peer_actions(
-                    layout.labels,
-                    (shows(Act::CopyToPeer), shows(Act::MoveToPeer)),
-                    after_peer,
-                    cx,
-                ) {
-                    row = row.child(self.bar_item(Item::Peer, peer, cx));
+            if matches!(item, Item::Peer | Item::CutToPeer) {
+                let moves = *item == Item::CutToPeer;
+                let act = if moves {
+                    Act::MoveToPeer
+                } else {
+                    Act::CopyToPeer
+                };
+                if shows(act)
+                    && let Some(peer) = self.peer_target()
+                {
+                    let name = peer_name(peer);
+                    let (id, icon, label, command) = if moves {
+                        (
+                            "sel-move-peer",
+                            Icon::Cut,
+                            t!("sel.cut_to", name = name),
+                            "move_to_peer",
+                        )
+                    } else {
+                        (
+                            "sel-copy-peer",
+                            Icon::Copy,
+                            t!("sel.copy_to", name = name),
+                            "copy_to_peer",
+                        )
+                    };
+                    let button = peer_button(
+                        id,
+                        icon,
+                        label,
+                        command,
+                        layout.labels,
+                        cx.listener(move |this, _: &ClickEvent, _, cx| {
+                            this.transfer_to_peer(moves, cx)
+                        }),
+                        cx,
+                    );
+                    row = row.child(self.bar_item(*item, button, cx));
                 }
             } else if let Some(button) = Act::of(*item)
                 .filter(|act| shows(*act))
@@ -570,9 +592,14 @@ impl Explorer {
     fn selection_acts(&self) -> impl Iterator<Item = Act> + use<> {
         let fixed = self.in_fixed_archive();
         let allows = self.device_allows_here();
+        let has_file = self.view().is_some_and(|view| {
+            view.iter()
+                .any(|entry| !entry.is_dir_like() && self.selection.contains(&entry.name))
+        });
         hide_order(self.peer_target().is_some(), self.selection.len())
             .iter()
             .copied()
+            .filter(move |act| *act != Act::FileHash || has_file)
             .filter(move |act| !fixed || !act.changes())
             .filter(move |act| allows.is_none_or(|allows| act.allowed_by(allows)))
     }
@@ -624,6 +651,28 @@ impl Explorer {
                 cx.listener(|this, _: &ClickEvent, w, cx| this.copy_files(&CopyFiles, w, cx)),
             )
             .into_any_element(),
+            Act::CopyPath => action_button(
+                "sel-copy-path",
+                Icon::CopyPath,
+                t!("menu.copy_path"),
+                Tone::Normal,
+                compact,
+                cx.listener(|this, _: &ClickEvent, _, cx| {
+                    this.copy_paths(&this.menu_targets(), cx)
+                }),
+            )
+            .into_any_element(),
+            Act::FileHash => action_button(
+                "sel-file-hash",
+                Icon::FileHash,
+                t!("sel.file_hash"),
+                Tone::Normal,
+                compact,
+                cx.listener(|this, _: &ClickEvent, _, cx| {
+                    this.open_file_hashes(this.menu_targets(), cx)
+                }),
+            )
+            .into_any_element(),
             Act::Rename => action_button(
                 "sel-rename",
                 Icon::Rename,
@@ -644,7 +693,7 @@ impl Explorer {
                 cx.listener(Self::delete_clicked),
             )
             .into_any_element(),
-            // Drawn together, with their divider (`render_peer_actions`).
+            // Drawn as destination buttons.
             Act::MoveToPeer | Act::CopyToPeer => return None,
         })
     }
@@ -658,7 +707,6 @@ impl Explorer {
         peer: Option<&Path>,
         window: &Window,
     ) -> SelectionParts {
-        let divider = px(1.) + theme::s_4() * 2.;
         let icon_button = theme::s_6() * 2. + theme::icon();
         // Outlined: a 1 px border on each side.
         let outlined = theme::s_8() * 2. + theme::icon() + px(2.);
@@ -666,9 +714,7 @@ impl Explorer {
             .iter()
             .map(|act| {
                 let w = match act {
-                    Act::MoveToPeer => outlined,
-                    // With the divider that ends Copy to/Move to, 4 px after them.
-                    Act::CopyToPeer => outlined + theme::s_4() + divider,
+                    Act::MoveToPeer | Act::CopyToPeer => outlined,
                     _ => icon_button,
                 };
                 f32::from(w)
@@ -678,23 +724,25 @@ impl Explorer {
             .filter(|_| self.measured.paper_width >= peer_labels_min())
             .map_or(px(0.), |peer| {
                 let name = peer_name(peer);
-                [
-                    t!("sel.copy_to", name = name),
-                    t!("sel.move_to", name = name),
-                ]
-                .iter()
-                .map(|label| {
-                    let text = super::super::top_bar::text_width(
-                        label,
-                        theme::fs_12(),
-                        gpui::FontWeight::NORMAL,
-                        window,
-                    )
-                    .ceil();
-                    // The gap between the icon and the label.
-                    theme::s_6() + text
-                })
-                .fold(px(0.), |sum, w| sum + w)
+                order
+                    .iter()
+                    .filter_map(|act| match act {
+                        Act::CopyToPeer => Some(t!("sel.copy_to", name = name)),
+                        Act::MoveToPeer => Some(t!("sel.cut_to", name = name)),
+                        _ => None,
+                    })
+                    .map(|label| {
+                        let text = super::super::top_bar::text_width(
+                            &label,
+                            theme::fs_12(),
+                            gpui::FontWeight::NORMAL,
+                            window,
+                        )
+                        .ceil();
+                        // The gap between the icon and the label.
+                        theme::s_6() + text
+                    })
+                    .fold(px(0.), |sum, w| sum + w)
             });
         SelectionParts {
             buttons,
@@ -895,54 +943,6 @@ impl Explorer {
         (self.current_path() != Some(peer)).then_some(peer)
     }
 
-    /// Split view: "Copy to/Move to the other side", naming the destination, as far as they are
-    /// drawn (`copy`, `moves`; the rest is in "⋯"), and the divider that ends them while
-    /// something follows (`divider`). In a narrow pane they show only their icons (the tooltip
-    /// still names the destination), since a label cut down to "…" says nothing.
-    fn render_peer_actions(
-        &self,
-        labels: bool,
-        (copy, moves): (bool, bool),
-        divider: bool,
-        cx: &mut Context<Self>,
-    ) -> Option<impl IntoElement + use<>> {
-        let name = peer_name(self.peer_target().filter(|_| copy || moves)?);
-        Some(
-            div()
-                .flex()
-                .min_w_0()
-                .items_center()
-                .gap(theme::s_4())
-                .when(copy, |d| {
-                    d.child(peer_button(
-                        "sel-copy-peer",
-                        Icon::Copy,
-                        t!("sel.copy_to", name = name),
-                        "copy_to_peer",
-                        labels,
-                        cx.listener(|this, _: &ClickEvent, _, cx| {
-                            this.transfer_to_peer(false, cx);
-                        }),
-                        cx,
-                    ))
-                })
-                .when(moves, |d| {
-                    d.child(peer_button(
-                        "sel-move-peer",
-                        Icon::Cut,
-                        t!("sel.move_to", name = name),
-                        "move_to_peer",
-                        labels,
-                        cx.listener(|this, _: &ClickEvent, _, cx| {
-                            this.transfer_to_peer(true, cx);
-                        }),
-                        cx,
-                    ))
-                })
-                .when(divider, |d| d.child(vertical_divider())),
-        )
-    }
-
     /// Where a drop on item `ix` goes, and whether the item itself is that target (drawn as
     /// one). A folder takes drops itself, and so does a zip, into it (#1490). A file inside a
     /// folder expanded in the list passes them to that folder, which is where it sits (#260):
@@ -1079,20 +1079,25 @@ enum Act {
     Rename,
     Cut,
     Copy,
+    CopyPath,
+    FileHash,
     MoveToPeer,
     CopyToPeer,
     Delete,
 }
 
 impl Act {
-    /// The item it is in the user's arrangement (`layout.rs`): Copy to and Move to are one.
+    /// The item it is in the user's arrangement (`layout.rs`).
     const fn item(self) -> Item {
         match self {
             Self::Open => Item::Open,
             Self::Rename => Item::Rename,
             Self::Cut => Item::Cut,
             Self::Copy => Item::Copy,
-            Self::MoveToPeer | Self::CopyToPeer => Item::Peer,
+            Self::MoveToPeer => Item::CutToPeer,
+            Self::CopyToPeer => Item::Peer,
+            Self::CopyPath => Item::CopyPath,
+            Self::FileHash => Item::FileHash,
             Self::Delete => Item::Delete,
         }
     }
@@ -1101,7 +1106,7 @@ impl Act {
     const fn changes(self) -> bool {
         match self {
             Self::Rename | Self::Cut | Self::MoveToPeer | Self::Delete => true,
-            Self::Open | Self::Copy | Self::CopyToPeer => false,
+            Self::Open | Self::Copy | Self::CopyToPeer | Self::CopyPath | Self::FileHash => false,
         }
     }
 
@@ -1110,7 +1115,7 @@ impl Act {
         match self {
             Self::Rename => allows.rename,
             Self::Cut | Self::MoveToPeer | Self::Delete => allows.delete,
-            Self::Open | Self::Copy | Self::CopyToPeer => true,
+            Self::Open | Self::Copy | Self::CopyToPeer | Self::CopyPath | Self::FileHash => true,
         }
     }
 
@@ -1122,6 +1127,8 @@ impl Act {
             Item::Rename => Self::Rename,
             Item::Cut => Self::Cut,
             Item::Copy => Self::Copy,
+            Item::CopyPath => Self::CopyPath,
+            Item::FileHash => Self::FileHash,
             Item::Delete => Self::Delete,
             _ => return None,
         })
@@ -1131,12 +1138,33 @@ impl Act {
 /// The selection's buttons in the order they move into "⋯" as the pane row narrows (#528), the
 /// least used first: Open (Enter and a double click do it), Rename (F2), Cut, Copy, and Delete
 /// last. In split view Copy to/Move to the other side take the place of Open, Cut, Copy and
-/// Rename; Move to goes before Copy to, as Cut goes before Copy.
+/// Rename; The move action stays visible longest.
 const fn hide_order(peer: bool, count: usize) -> &'static [Act] {
     match (peer, count) {
-        (true, _) => &[Act::MoveToPeer, Act::CopyToPeer, Act::Delete],
-        (false, 1) => &[Act::Open, Act::Rename, Act::Cut, Act::Copy, Act::Delete],
-        (false, _) => &[Act::Open, Act::Cut, Act::Copy, Act::Delete],
+        (true, _) => &[
+            Act::FileHash,
+            Act::CopyPath,
+            Act::CopyToPeer,
+            Act::Delete,
+            Act::MoveToPeer,
+        ],
+        (false, 1) => &[
+            Act::FileHash,
+            Act::CopyPath,
+            Act::Open,
+            Act::Rename,
+            Act::Cut,
+            Act::Copy,
+            Act::Delete,
+        ],
+        (false, _) => &[
+            Act::FileHash,
+            Act::CopyPath,
+            Act::Open,
+            Act::Cut,
+            Act::Copy,
+            Act::Delete,
+        ],
     }
 }
 

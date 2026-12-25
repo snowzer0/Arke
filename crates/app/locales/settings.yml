@@ -997,6 +997,10 @@ settings.group_rows:
   it: Raggruppa elementi
   pl: Grupuj elementy
   uk: Групувати елементи
+settings.auto_fit_columns:
+  en: Automatically fit all columns to content
+  zh-CN: 自动调整所有列宽度以适应内容
+  zh-TW: 自動調整所有欄寬以符合內容
 settings.details_tree:
   en: "Expand folders in the list"
   zh-TW: "在清單中展開資料夾"
@@ -3257,6 +3261,14 @@ settings.sort_by_desc_folders:
   it: Per le cartelle che non hai ordinato tu
   pl: Dla folderów, których nie sortowano ręcznie
   uk: Застосовується до папок, які ви не сортували самі
+settings.remember_folder_column_order:
+  en: Remember column order for each folder
+  zh-CN: 记住每个文件夹的列排序
+  zh-TW: 記住每個資料夾的欄位順序
+settings.remember_folder_column_order_desc:
+  en: When off, all folders use the same column order in details view.
+  zh-CN: 关闭时，所有文件夹的详细视图使用统一的列顺序。
+  zh-TW: 關閉時，所有資料夾的詳細檢視使用相同的欄位順序。
 settings.folder_views:
   en: "Remember view for each folder"
   zh-TW: "記住每個資料夾的檢視"
@@ -3274,9 +3286,9 @@ settings.folder_views:
   pl: Zapamiętuj widok każdego folderu
   uk: Запам’ятовувати подання для кожної папки
 settings.folder_views_desc:
-  en: "Folders reopen with the view, sort, grouping and columns you last picked there, and folders inside them follow, except for the grouping"
-  zh-TW: "資料夾會以上次選擇的檢視、排序、分組與欄位開啟，裡面的資料夾也跟著（分組除外）"
-  zh-CN: "文件夹会以上次选择的视图、排序、分组和列打开，里面的文件夹也跟着（分组除外）"
+  en: "Remember each folder’s view, file sorting, grouping, visible columns and widths. Subfolders inherit these settings except grouping."
+  zh-TW: "記住每個資料夾的檢視、檔案排序、分組、顯示欄位與欄寬。子資料夾繼承這些設定，分組除外。"
+  zh-CN: "记住每个文件夹的视图、文件排序、分组、显示的列和列宽。子文件夹继承这些设置，分组除外。"
   de: Ordner öffnen sich mit der zuletzt dort gewählten Ansicht, Sortierung, Gruppierung und den Spalten, Unterordner folgen ihnen, außer bei der Gruppierung
   es: Las carpetas se reabren con la vista, el orden, la agrupación y las columnas que eligió por última vez, y las carpetas que contienen las siguen, salvo en la agrupación
   pt-BR: As pastas reabrem com a exibição, a ordenação, o agrupamento e as colunas que você escolheu por último, e as pastas dentro delas seguem, exceto no agrupamento

@@ -1711,6 +1711,26 @@ sel.copy_to:
   it: Copia in %{name}
   pl: "Kopiuj do: %{name}"
   uk: "Копіювати до: %{name}"
+sel.file_hash:
+  en: View file hashes
+  zh-CN: 哈希值查看
+  zh-TW: 查看雜湊值
+sel.cut_peer:
+  en: Cut to other pane
+  zh-CN: 剪切到另一侧
+  zh-TW: 剪下至另一側
+sel.cut_to:
+  en: Cut to %{name}
+  zh-CN: 剪切到 %{name}
+  zh-TW: 剪下至 %{name}
+sel.hash_busy:
+  en: Calculating…
+  zh-CN: 计算中…
+  zh-TW: 計算中…
+sel.hash_copied:
+  en: Copied
+  zh-CN: 已复制
+  zh-TW: 已複製
 sel.move_to:
   en: Move to %{name}
   zh-TW: 移動到 %{name}

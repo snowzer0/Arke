@@ -181,6 +181,7 @@ icons![
     Undo => "undo",
     Redo => "redo",
     CopyPath => "copy-path",
+    FileHash => "file-hash",
     Font => "font",
     Update => "update",
     Feedback => "feedback",
