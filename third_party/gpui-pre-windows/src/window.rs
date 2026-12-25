@@ -146,6 +146,8 @@ pub(crate) struct WindowsWindowInner {
     /// Arke: a `WindowKind::AnchoredPopup` (a menu level). It is owned by its parent window,
     /// never activated, and never takes focus.
     pub(crate) popup: bool,
+    /// A standalone preview popup without a system frame.
+    pub(crate) frameless_popup: bool,
     /// Arke: made without `WS_SYSMENU` because it draws its own title bar, so Windows shows no
     /// system menu and `show_system_menu` does (see `system_menu.rs`).
     pub(crate) own_system_menu: bool,
@@ -362,6 +364,7 @@ impl WindowsWindowInner {
             system_settings: WindowsSystemSettings::new(),
             parent_hwnd: context.parent_hwnd,
             popup: context.popup,
+            frameless_popup: context.frameless_popup,
             own_system_menu: context.own_system_menu,
             mouse_passthrough: Cell::new(false),
             hit_area: Cell::new(None),
@@ -607,6 +610,7 @@ struct WindowCreateContext {
     vsync_wake: Arc<VSyncWake>,
     parent_hwnd: Option<HWND>,
     popup: bool,
+    frameless_popup: bool,
     own_system_menu: bool,
 }
 
@@ -687,7 +691,7 @@ impl WindowsWindow {
             // programs; no taskbar button or Alt+Tab entry; never activated.
             (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, WS_POPUP)
         } else if params.kind == WindowKind::PopUp {
-            (WS_EX_TOOLWINDOW | WS_EX_TOPMOST, WINDOW_STYLE(0x0))
+            (WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE, WS_POPUP)
         } else {
             let is_dialog = params.kind == WindowKind::Dialog;
             let dwstyle = crate::system_menu::normal_window_style(
@@ -754,6 +758,7 @@ impl WindowsWindow {
             vsync_wake,
             parent_hwnd,
             popup: popup.is_some(),
+            frameless_popup: params.kind == WindowKind::PopUp,
             // Every window made the ordinary way (not a popup or a menu) that goes without
             // `WS_SYSMENU`.
             own_system_menu: popup.is_none()

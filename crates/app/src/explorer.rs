@@ -85,6 +85,8 @@ mod path_bar;
 mod path_edit;
 pub(crate) mod photos;
 mod preview;
+#[cfg(windows)]
+pub(crate) use preview::hover::start_desktop;
 mod program_marks;
 mod reads;
 mod refresh_flash;

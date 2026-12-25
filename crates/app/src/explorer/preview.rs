@@ -70,6 +70,7 @@ use super::{AppEvent, Explorer, kind_icon, spawn_thread};
 use office::{SlidesView, WorkbookView};
 
 mod folder_total;
+pub(super) mod hover;
 mod load;
 mod office;
 mod pane;

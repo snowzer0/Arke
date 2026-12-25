@@ -1269,7 +1269,7 @@ impl WindowsWindowInner {
     /// frame, so there is no border to restore, and it is never activated, so it
     /// would carry the inactive border at all times.
     pub(crate) fn needs_win10_top_border(&self) -> bool {
-        self.hide_title_bar && !self.popup && is_windows_10()
+        self.hide_title_bar && !self.popup && !self.frameless_popup && is_windows_10()
     }
 
     /// Show the inactive top border, or hide it and let DWM draw the active one.

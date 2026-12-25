@@ -135,7 +135,7 @@ const fn known_folder_id(folder: KnownFolder) -> &'static GUID {
     }
 }
 
-fn known_folder(id: &GUID) -> Option<PathBuf> {
+pub(crate) fn known_folder(id: &GUID) -> Option<PathBuf> {
     // SAFETY: id points to a valid GUID constant. KF_FLAG_DONT_VERIFY skips the existence check,
     // so a folder redirected to a network share doesn't hit the network. Freed below.
     let pwstr = unsafe { SHGetKnownFolderPath(id, KF_FLAG_DONT_VERIFY, None) }.ok()?;

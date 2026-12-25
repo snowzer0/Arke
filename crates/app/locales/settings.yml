@@ -3649,6 +3649,34 @@ settings.point_to_select:
   uk: Вибирати елемент, коли на ньому зупиняється вказівник
   sk: Vybrať položku, keď na nej ukazovateľ spočinie
   cs: Vybrat položku, když na ní spočine ukazatel
+settings.group_auto_preview:
+  en: Automatic preview
+  zh-CN: 自动预览
+  zh-TW: 自動預覽
+settings.auto_preview:
+  en: Preview files on hover
+  zh-CN: 鼠标悬停时预览文件
+  zh-TW: 滑鼠停留時預覽檔案
+settings.hover_delay:
+  en: Preview delay
+  zh-CN: 预览延迟
+  zh-TW: 預覽延遲
+settings.hover_opacity:
+  en: Opacity
+  zh-CN: 不透明度
+  zh-TW: 不透明度
+settings.hover_width:
+  en: Maximum width
+  zh-CN: 最大宽度
+  zh-TW: 最大寬度
+settings.hover_height:
+  en: Maximum height
+  zh-CN: 最大高度
+  zh-TW: 最大高度
+settings.hover_extensions:
+  en: Additional file extensions
+  zh-CN: 附加文件扩展名
+  zh-TW: 附加副檔名
 settings.preview:
   en: Preview pane
   zh-TW: 預覽窗格

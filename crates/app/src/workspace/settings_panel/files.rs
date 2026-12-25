@@ -331,6 +331,109 @@ pub(super) const PREVIEW_PLACEHOLDER: &str = if cfg!(windows) {
     "program {file}"
 };
 
+pub(super) fn auto_preview(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    card(
+        Icon::Preview,
+        t!("settings.auto_preview"),
+        None,
+        switch("auto-preview", p.s.auto_preview, |s| {
+            s.auto_preview = !s.auto_preview
+        }),
+    )
+}
+
+fn hover_slider(
+    p: &Page<'_>,
+    label: Cow<'static, str>,
+    value: u16,
+    min: u16,
+    max: u16,
+    unit: &'static str,
+    change: fn(&mut Settings, u16),
+) -> AnyElement {
+    let fraction = f32::from(value.clamp(min, max) - min) / f32::from(max - min);
+    let track = crate::slider::slider(
+        fraction,
+        p.panel.slider_drag.clone(),
+        std::rc::Rc::new(move |fraction: f32, _: &mut Window, cx: &mut gpui::App| {
+            let value = min + (fraction.clamp(0., 1.) * f32::from(max - min)).round() as u16;
+            set(cx, move |s| change(s, value));
+        }),
+    )
+    .w(theme::scaled_px(140.));
+    sub_row(
+        label,
+        gpui::div()
+            .flex()
+            .items_center()
+            .gap(theme::s_8())
+            .child(track)
+            .child(
+                gpui::div()
+                    .w(theme::scaled_px(72.))
+                    .text_right()
+                    .child(format!("{value}{unit}")),
+            )
+            .into_any_element(),
+    )
+}
+
+pub(super) fn hover_delay(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    hover_slider(
+        p,
+        t!("settings.hover_delay"),
+        p.s.hover_delay_ms,
+        0,
+        1000,
+        " ms",
+        |s, value| s.hover_delay_ms = value,
+    )
+}
+
+pub(super) fn hover_opacity(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    hover_slider(
+        p,
+        t!("settings.hover_opacity"),
+        p.s.hover_opacity.into(),
+        20,
+        100,
+        "%",
+        |s, v| s.hover_opacity = v as u8,
+    )
+}
+
+pub(super) fn hover_width(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    hover_slider(
+        p,
+        t!("settings.hover_width"),
+        p.s.hover_width,
+        240,
+        1600,
+        " px",
+        |s, v| s.hover_width = v,
+    )
+}
+
+pub(super) fn hover_height(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    hover_slider(
+        p,
+        t!("settings.hover_height"),
+        p.s.hover_height,
+        180,
+        1200,
+        " px",
+        |s, v| s.hover_height = v,
+    )
+}
+
+pub(super) fn hover_extensions(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement {
+    let input = &p.panel.hover_input;
+    sub_row(
+        t!("settings.hover_extensions"),
+        command_field((input, input.focus_handle(cx).is_focused(p.window))),
+    )
+}
+
 /// The program Space hands an item to instead of Arke's own Quick Look.
 pub(super) fn external_preview(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement {
     let input = &p.panel.preview_input;
@@ -409,6 +512,14 @@ impl SettingsPanel {
         for (input, text) in [
             (self.copy_input.clone(), copy),
             (self.preview_input.clone(), preview),
+            (
+                self.hover_input.clone(),
+                SettingsStore::global(cx)
+                    .read(cx)
+                    .settings
+                    .hover_extensions
+                    .clone(),
+            ),
             (self.switch_input.clone(), switch),
             (self.route_input.clone(), route),
         ] {

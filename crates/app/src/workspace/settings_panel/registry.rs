@@ -129,6 +129,7 @@ pub(super) enum GroupId {
     Type,
     Shown,
     Clicking,
+    AutoPreview,
     ViewSort,
     Details,
     Tabs,
@@ -243,6 +244,11 @@ pub(super) static GROUPS: &[GroupDef] = &[
         GroupId::Clicking,
         PageId::Browsing,
         Some("settings.group_clicking"),
+    ),
+    GroupDef::boxed(
+        GroupId::AutoPreview,
+        PageId::Browsing,
+        Some("settings.group_auto_preview"),
     ),
     GroupDef::boxed(
         GroupId::ViewSort,
@@ -891,6 +897,60 @@ pub(super) static ROWS: &[Row] = &[
         files::preview_pane,
     )
     .holds(on_off!(preview_pane)),
+    Row::new(
+        (P::Browsing, G::AutoPreview, 10),
+        "auto-preview",
+        "settings.auto_preview",
+        files::auto_preview,
+    )
+    .holds(on_off!(auto_preview)),
+    Row::new(
+        (P::Browsing, G::AutoPreview, 15),
+        "hover-delay",
+        "settings.hover_delay",
+        files::hover_delay,
+    )
+    .sub()
+    .holds(plain!(hover_delay_ms, |s| format!(
+        "{} ms",
+        s.hover_delay_ms
+    )
+    .into())),
+    Row::new(
+        (P::Browsing, G::AutoPreview, 20),
+        "hover-opacity",
+        "settings.hover_opacity",
+        files::hover_opacity,
+    )
+    .sub()
+    .holds(plain!(hover_opacity, |s| format!("{}%", s.hover_opacity).into())),
+    Row::new(
+        (P::Browsing, G::AutoPreview, 30),
+        "hover-width",
+        "settings.hover_width",
+        files::hover_width,
+    )
+    .sub()
+    .holds(plain!(hover_width, |s| format!("{} px", s.hover_width).into())),
+    Row::new(
+        (P::Browsing, G::AutoPreview, 40),
+        "hover-height",
+        "settings.hover_height",
+        files::hover_height,
+    )
+    .sub()
+    .holds(plain!(hover_height, |s| format!("{} px", s.hover_height).into())),
+    Row::new(
+        (P::Browsing, G::AutoPreview, 50),
+        "hover-extensions",
+        "settings.hover_extensions",
+        files::hover_extensions,
+    )
+    .sub()
+    .holds(plain!(hover_extensions, |s| s
+        .hover_extensions
+        .clone()
+        .into())),
     Row::new(
         (P::Browsing, G::ViewSort, 10),
         "default-view",

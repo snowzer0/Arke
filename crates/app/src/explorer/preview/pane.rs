@@ -150,6 +150,7 @@ pub(crate) enum PreviewEvent {
 pub(crate) struct PreviewPane {
     /// What it draws from its pane's state.
     pub(super) props: PreviewProps,
+    pub(super) hover: bool,
     /// The file system and the shell, which the reads go through.
     pub(super) services: Services,
     /// Where background reads send their results: the pane's channel, whose events the pane hands
@@ -180,6 +181,7 @@ impl PreviewPane {
         PdfCache::register_droppable(cx);
         Self {
             props: PreviewProps::default(),
+            hover: false,
             services,
             events_tx,
             preview: None,
@@ -1104,9 +1106,14 @@ impl PreviewPane {
                 .size_full()
                 .object_fit(ObjectFit::Contain)
                 .into_any_element(),
-            PreviewBody::Text { doc, .. } => {
-                super::text::code_view(doc, None, !Self::is_table_text(preview), scroll, select)
-            }
+            PreviewBody::Text { doc, .. } => super::text::code_view(
+                doc,
+                None,
+                !Self::is_table_text(preview),
+                preview.entry.extension().eq_ignore_ascii_case("txt"),
+                scroll,
+                select,
+            ),
             PreviewBody::Archive(listing) => Self::archive_list(listing, scroll),
             PreviewBody::Gzip(inner) => div()
                 .size_full()

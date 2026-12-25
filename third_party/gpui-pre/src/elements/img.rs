@@ -190,6 +190,7 @@ pub struct Img {
     source: ImageSource,
     style: ImageStyle,
     image_cache: Option<AnyImageCache>,
+    autoplay: bool,
 }
 
 /// Create a new image element.
@@ -200,10 +201,18 @@ pub fn img(source: impl Into<ImageSource>) -> Img {
         source: source.into(),
         style: ImageStyle::default(),
         image_cache: None,
+        autoplay: false,
     }
 }
 
 impl Img {
+    /// Play user-requested media in a non-activating preview window. The caller
+    /// must give the image a stable ID and remove it when the preview ends.
+    pub fn autoplay(mut self) -> Self {
+        self.autoplay = true;
+        self
+    }
+
     /// A list of all format extensions currently supported by this img element
     pub fn extensions() -> &'static [&'static str] {
         // This is the list in [image::ImageFormat::from_extension] + `svg`
@@ -312,27 +321,26 @@ impl Element for Img {
                             let frame_count = data.frame_count();
                             let max_frame_index = frame_count.saturating_sub(1);
 
+                            let animate = frame_count > 1
+                                && (self.autoplay
+                                    || (window.is_window_active() && !cx.reduce_motion()));
                             if let Some(state) = &mut state {
                                 state.frame_index = state.frame_index.min(max_frame_index);
-                                if frame_count > 1 && !cx.reduce_motion() {
-                                    if window.is_window_active() {
-                                        let current_time = Instant::now();
-                                        if let Some(last_frame_time) = state.last_frame_time {
-                                            let elapsed = current_time - last_frame_time;
-                                            let frame_duration =
-                                                Duration::from(data.delay(state.frame_index));
+                                if animate {
+                                    let current_time = Instant::now();
+                                    if let Some(last_frame_time) = state.last_frame_time {
+                                        let elapsed = current_time - last_frame_time;
+                                        let frame_duration =
+                                            Duration::from(data.delay(state.frame_index));
 
-                                            if elapsed >= frame_duration {
-                                                state.frame_index =
-                                                    (state.frame_index + 1) % frame_count;
-                                                state.last_frame_time =
-                                                    Some(current_time - (elapsed - frame_duration));
-                                            }
-                                        } else {
-                                            state.last_frame_time = Some(current_time);
+                                        if elapsed >= frame_duration {
+                                            state.frame_index =
+                                                (state.frame_index + 1) % frame_count;
+                                            state.last_frame_time =
+                                                Some(current_time - (elapsed - frame_duration));
                                         }
                                     } else {
-                                        state.last_frame_time = None;
+                                        state.last_frame_time = Some(current_time);
                                     }
                                 } else {
                                     state.last_frame_time = None;
@@ -375,11 +383,7 @@ impl Element for Img {
                                 };
                             }
 
-                            if global_id.is_some()
-                                && data.frame_count() > 1
-                                && window.is_window_active()
-                                && !cx.reduce_motion()
-                            {
+                            if global_id.is_some() && animate {
                                 window.request_animation_frame();
                             }
                         }

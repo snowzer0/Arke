@@ -210,6 +210,7 @@ pub(crate) struct SettingsPanel {
     /// The external copy and preview programs' command lines (`external.rs`).
     copy_input: Entity<TextInput>,
     preview_input: Entity<TextInput>,
+    hover_input: Entity<TextInput>,
     /// The message the external preview program is sent when the selection changes.
     switch_input: Entity<TextInput>,
     /// Keyboard shortcuts: search and the key being recorded.
@@ -816,6 +817,19 @@ impl SettingsPanel {
                 this.on_command_input(input, event, |s| &mut s.external_copy, window, cx);
             },
         ));
+        let hover_input = cx.new(|cx| {
+            let mut input = TextInput::new("log, ini, conf", cx).key_stop();
+            input.set_text(settings.hover_extensions.clone(), cx);
+            input
+        });
+        subscriptions.push(
+            cx.subscribe_in(&hover_input, window, |_, input, event, _, cx| {
+                if matches!(event, crate::text_input::InputEvent::Changed) {
+                    let value = input.read(cx).text().to_owned();
+                    rows::set(cx, move |s| s.hover_extensions = value);
+                }
+            }),
+        );
         let preview_input = cx.new(|cx| {
             let mut input = TextInput::new(files::PREVIEW_PLACEHOLDER.to_owned(), cx).key_stop();
             input.set_text(settings.external_preview.clone(), cx);
@@ -920,6 +934,7 @@ impl SettingsPanel {
             route_input,
             copy_input,
             preview_input,
+            hover_input,
             switch_input,
             shortcuts,
             backup: None,

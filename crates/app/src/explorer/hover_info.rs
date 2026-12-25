@@ -66,6 +66,7 @@ pub(super) struct HoverInfo {
 }
 
 struct Hovered {
+    preview: Option<super::preview::hover::Hover>,
     spot: Spot,
     entry: Entry,
     path: PathBuf,
@@ -139,7 +140,20 @@ impl Explorer {
         // take the pointer for a resting one, and then the tooltip does.
         let wait: Duration =
             crate::platform::sys::mouse_hover_time() + crate::platform::sys::double_click_time();
+        let preview = super::preview::hover::eligible(&path, &entry, cx);
+        let wait = if preview {
+            Duration::from_millis(u64::from(
+                crate::settings::SettingsStore::global(cx)
+                    .read(cx)
+                    .settings
+                    .hover_delay_ms
+                    .min(1000),
+            ))
+        } else {
+            wait
+        };
         let shown = self.hover_info.item.replace(Hovered {
+            preview: None,
             spot,
             entry,
             path,
@@ -147,6 +161,13 @@ impl Explorer {
             at: None,
             read: None,
             rest: Some(cx.spawn_in(window, async move |this, cx| {
+                if preview {
+                    if !wait.is_zero() {
+                        cx.background_executor().timer(wait).await;
+                    }
+                    let _ = this.update_in(cx, |this, window, cx| this.show_hover_info(window, cx));
+                    return;
+                }
                 let mut left = wait;
                 while !left.is_zero() {
                     cx.background_executor().timer(left).await;
@@ -197,6 +218,45 @@ impl Explorer {
         }
         if let Some(item) = self.hover_info.item.as_mut() {
             item.at = Some(window.mouse_position());
+            if super::preview::hover::eligible(&item.path, &item.entry, cx) {
+                let anchor = crate::popup::to_screen(window, window.mouse_position());
+                let owner = cx.weak_entity();
+                let path = item.path.clone();
+                // open_window draws the first frame synchronously. Its footer reads the
+                // explorer, so finish this update before opening the window.
+                App::defer(cx, move |cx| {
+                    let Some(explorer) = owner.upgrade() else {
+                        return;
+                    };
+                    let view = explorer.read(cx);
+                    let Some(item) = view.hover_info.item.as_ref().filter(|item| {
+                        item.at.is_some() && item.path == path && item.preview.is_none()
+                    }) else {
+                        return;
+                    };
+                    if !view.may_show_tip(cx)
+                        || !super::preview::hover::eligible(&path, &item.entry, cx)
+                    {
+                        return;
+                    }
+                    let preview = super::preview::hover::open(
+                        view.services.clone(),
+                        path.clone(),
+                        item.entry.clone(),
+                        anchor,
+                        Some(owner),
+                        cx,
+                    );
+                    explorer.update(cx, |view, cx| {
+                        if let Some(item) = view.hover_info.item.as_mut().filter(|item| {
+                            item.at.is_some() && item.path == path && item.preview.is_none()
+                        }) {
+                            item.preview = preview;
+                            cx.notify();
+                        }
+                    });
+                });
+            }
             self.read_hovered(cx);
             cx.notify();
         }
@@ -206,6 +266,7 @@ impl Explorer {
     fn dismiss_hover_info(&mut self, cx: &mut Context<Self>) {
         if let Some(item) = self.hover_info.item.as_mut() {
             item.rest = None;
+            item.preview = None;
             if item.at.take().is_some() {
                 cx.notify();
             }
@@ -283,6 +344,11 @@ impl Explorer {
         })
     }
 
+    pub(super) fn hover_footer(&self) -> Option<AnyElement> {
+        self.hover_told()
+            .map(|told| told.lines().into_any_element())
+    }
+
     /// The tip's lines, for tests.
     #[cfg(test)]
     pub(crate) fn hover_info_lines(&self) -> Option<Vec<String>> {
@@ -317,7 +383,12 @@ impl Explorer {
     /// something on the item (a state's mark).
     pub(super) fn render_hover_tip(&mut self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let me = cx.weak_entity();
-        let at = self.hover_info.item.as_ref().and_then(|item| item.at);
+        let at = self.hover_info.item.as_ref().and_then(|item| {
+            if item.preview.as_ref().is_some_and(|preview| preview.live()) {
+                return None;
+            }
+            item.at
+        });
         let tip = at.map(|at| {
             let view = self.hover_info.tip.get_or_insert_with(|| {
                 let explorer = me.clone();
@@ -368,12 +439,16 @@ impl Render for HoverTip {
 
 impl Told {
     fn card(self) -> AnyElement {
-        let Self { name, tags, .. } = self;
-        let tag_names = super::tagging::names_of(&tags);
-        let long = name.as_deref().is_some_and(wraps_in_tooltip)
+        let tag_names = super::tagging::names_of(&self.tags);
+        let long = self.name.as_deref().is_some_and(wraps_in_tooltip)
             || [&self.kind, &self.facts, &tag_names]
                 .iter()
                 .any(|line| wraps_in_tooltip(line));
+        tooltip_card(self.lines(), long)
+    }
+
+    fn lines(self) -> Div {
+        let Self { name, tags, .. } = self;
         // The first line stands out: the name, or the type where the name is whole in the list.
         let below_name = name.is_some();
         let muted = |line: Div| line.text_color(theme::text_muted());
@@ -396,15 +471,9 @@ impl Told {
                         .child(tag_mark(tag.color, theme::s_8()))
                         .child(tag.name)
                 });
-                d.child(
-                    div()
-                        .flex()
-                        .when(long, Styled::flex_wrap)
-                        .gap_x(theme::s_12())
-                        .children(tags),
-                )
+                d.child(div().flex().flex_wrap().gap_x(theme::s_12()).children(tags))
             });
-        tooltip_card(lines, long)
+        lines
     }
 }
 

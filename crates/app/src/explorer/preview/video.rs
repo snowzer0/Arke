@@ -405,7 +405,7 @@ impl PreviewPane {
         else {
             return false;
         };
-        let visible = view.controls.shown;
+        let visible = self.hover || view.controls.shown;
         let (mut notify, mut present, mut failed, mut unavailable) = (false, false, false, false);
         for report in reports {
             match (report, &mut view.status) {
@@ -850,6 +850,47 @@ impl PreviewPane {
         self.ready_video(preview).is_some()
     }
 
+    pub(super) fn hover_progress(&self, preview: &Preview) -> Option<Div> {
+        let (_, play) = self.ready_video(preview)?;
+        if !play.shown {
+            return None;
+        }
+        let duration = play.duration.filter(|d| d.is_finite() && *d > 0.);
+        let fraction = duration.map_or(0., |d| (play.position / d).clamp(0., 1.) as f32);
+        let total = duration.map_or_else(|| "--:--".to_owned(), clock);
+        Some(
+            div()
+                .flex()
+                .items_center()
+                .gap(theme::s_6())
+                .pb(theme::s_6())
+                .whitespace_nowrap()
+                .child(clock(play.position))
+                .child(
+                    div()
+                        .flex_1()
+                        .h(px(3.))
+                        .rounded(theme::R_FULL)
+                        .overflow_hidden()
+                        .bg(theme::line())
+                        .child(
+                            div()
+                                .h_full()
+                                .w(gpui::relative(fraction))
+                                .bg(theme::signal()),
+                        ),
+                )
+                .child(total),
+        )
+    }
+
+    pub(super) fn hover_video_failed(&self) -> bool {
+        self.previewer
+            .video
+            .as_ref()
+            .is_none_or(|view| matches!(view.status, Status::Unavailable | Status::Failed))
+    }
+
     /// Whether the item Quick Look plays is an audio file (no picture, no fullscreen).
     pub(super) fn audio_shown(&self, preview: &Preview) -> bool {
         self.ready_video(preview)
@@ -883,7 +924,7 @@ impl PreviewPane {
         } else {
             picture(&play.texture)
         };
-        let controls = (view.controls.shown || view.controls.fading)
+        let controls = (!self.hover && (view.controls.shown || view.controls.fading))
             .then(|| self.video_controls(view, play, cx))
             .map(|bar| {
                 if view.controls.shown {
@@ -899,7 +940,7 @@ impl PreviewPane {
                 .relative()
                 .size_full()
                 .overflow_hidden()
-                .bg(theme::video_stage())
+                .bg(if self.hover { theme::frame_solid() } else { theme::video_stage() })
                 .child(picture)
                 .on_mouse_move(cx.listener(|this, _: &MouseMoveEvent, _, cx| {
                     this.video_activity(cx);

@@ -212,6 +212,7 @@ settings! {
     plain:
         recycle_pinned one_tab_per_folder
         double_click_closes_tab right_click_closes_tab command_bar command_bar_locked single_line_command_bar adaptive_tab_width preview_pane
+        auto_preview hover_delay_ms hover_opacity hover_width hover_height hover_extensions
         external_preview external_preview_switch global_search search_skip_build_dirs
         search_history remember_folders remember_commands home_recent_files
         search_network_auto

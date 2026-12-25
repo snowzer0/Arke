@@ -48,6 +48,8 @@ pub(in crate::workspace) struct Editor {
     previous: Option<FocusHandle>,
     error: Option<&'static str>,
     preview: Option<(CommandIcon, Option<std::sync::Arc<gpui::RenderImage>>)>,
+    list_scroll: gpui::ScrollHandle,
+    list_scrollbar: crate::scrollbar::ScrollbarDrag,
     _events: Vec<Subscription>,
 }
 
@@ -71,16 +73,31 @@ impl Editor {
         let previous = window.focused(cx);
         let focus = cx.focus_handle();
         let mut events = Vec::new();
-        for input in [&path, &name] {
+        for (input, is_path) in [(&path, true), (&name, false)] {
             events.push(
                 cx.subscribe_in(
                     input,
                     window,
-                    |this: &mut Self, _, event, window, cx| match event {
+                    move |this: &mut Self, _, event, window, cx| match event {
                         InputEvent::Cancel => this.close(window, cx),
                         InputEvent::Confirm => this.save(window, cx),
                         InputEvent::Changed => {
                             this.error = None;
+                            if is_path && this.child.is_some() && this.draft.group() {
+                                let text = this.path.read(cx).text().trim().trim_matches('"').to_owned();
+                                if let Ok(metadata) = std::fs::metadata(&text) {
+                                    let kind = if metadata.is_dir() {
+                                        Some(CommandKind::Folder)
+                                    } else if metadata.is_file() {
+                                        Some(CommandKind::File)
+                                    } else {
+                                        None
+                                    };
+                                    if let Some(kind) = kind {
+                                        this.current_mut().kind = kind;
+                                    }
+                                }
+                            }
                             cx.notify();
                         }
                     },
@@ -102,6 +119,8 @@ impl Editor {
             previous,
             error: None,
             preview: None,
+            list_scroll: gpui::ScrollHandle::new(),
+            list_scrollbar: crate::scrollbar::ScrollbarDrag::default(),
             _events: events,
         };
         editor.select(child, window, cx);
@@ -629,14 +648,17 @@ impl Render for Editor {
                 .flex_col()
                 .gap(theme::s_8())
                 .when_some(list, |d, list| {
-                    d.child(
+                    d.child(crate::scrollbar::nested(
                         div()
                             .id("command-list")
-                            .flex_none()
                             .max_h(theme::scaled_px(150.))
                             .overflow_y_scroll()
+                            .track_scroll(&self.list_scroll)
+                            .pr(theme::s_12())
                             .child(list),
-                    )
+                        &self.list_scroll,
+                        self.list_scrollbar.clone(),
+                    ).flex_none())
                 })
                 .child(form.flex_none()),
         )

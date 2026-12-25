@@ -1118,8 +1118,9 @@ impl PreviewPane {
         let tx = self.events_tx.clone();
         let unpacking = Arc::clone(&self.previewer.unpacking);
         let svg = cx.svg_renderer();
+        let hover = self.hover;
         self.previewer.task = Some(cx.spawn(async move |this, cx| {
-            if !PREVIEW_DELAY.is_zero() {
+            if !hover && !PREVIEW_DELAY.is_zero() {
                 cx.background_executor().timer(PREVIEW_DELAY).await;
             }
             let still = this
@@ -1129,7 +1130,9 @@ impl PreviewPane {
                 return;
             }
             // It may have come with tags nobody told of (`tags/outside.rs`).
-            cx.update(|cx| crate::tags::ask_of(&path, cx));
+            if !hover {
+                cx.update(|cx| crate::tags::ask_of(&path, cx));
+            }
             spawn_thread("preview", move || {
                 // Search hits come without a creation time; a local stat is cheap, a server
                 // round trip isn't worth it for one row.
@@ -1172,6 +1175,11 @@ impl PreviewPane {
                     pdf_target,
                     &svg,
                 );
+                let data = if hover && matches!(data, PreviewData::Nothing) {
+                    load_text(&*fs, &*shell, &file, &target)
+                } else {
+                    data
+                };
                 // The pictures a Markdown file shows from its folder (#554) come after its text,
                 // which shows first.
                 let pictures = match &data {
@@ -1180,7 +1188,10 @@ impl PreviewPane {
                 };
                 let unseen = matches!(data, PreviewData::Nothing);
                 let _ = tx.send(AppEvent::Preview { generation, data });
-                if unseen && let Some(details) = unseen_size(fs.as_ref(), &path, &target) {
+                if !hover
+                    && unseen
+                    && let Some(details) = unseen_size(fs.as_ref(), &path, &target)
+                {
                     let _ = tx.send(AppEvent::PreviewMedia {
                         generation,
                         details,
@@ -1203,7 +1214,7 @@ impl PreviewPane {
                     });
                 }
                 // A video's or audio file's details after its picture, which shows first.
-                if let Some(details) = media_details_of(shell.as_ref(), &file, &target) {
+                if !hover && let Some(details) = media_details_of(shell.as_ref(), &file, &target) {
                     let _ = tx.send(AppEvent::PreviewMedia {
                         generation,
                         details,

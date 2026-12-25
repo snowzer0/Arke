@@ -38,6 +38,7 @@ use super::select::{LAST_PIECE, Spot, TextSelect, select_highlights};
 use super::{CodeLine, lines_with_marks};
 use crate::shell::Shell;
 use crate::theme;
+use crate::theme::UiFont;
 
 /// Lines per block read from the file.
 const BLOCK: usize = 64;
@@ -1301,6 +1302,7 @@ pub(super) fn code_view(
     doc: &Rc<TextDoc>,
     zoom: Option<f32>,
     wrap: bool,
+    ui_font: bool,
     scroll: &ScrollHandle,
     select: &TextSelect,
 ) -> AnyElement {
@@ -1372,7 +1374,8 @@ pub(super) fn code_view(
         area.overflow_scroll().flex().items_start()
     };
     area.track_scroll(scroll)
-        .font_family(theme::mono_font())
+        .when(ui_font, |d| d.ui_font())
+        .when(!ui_font, |d| d.font_family(theme::mono_font()))
         .text_size(font)
         .line_height(line_h)
         .when(large, |d| d.py(theme::s_12()))
