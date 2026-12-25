@@ -293,7 +293,12 @@ pub(super) fn command_icon(
     custom: Option<std::sync::Arc<gpui::RenderImage>>,
 ) -> AnyElement {
     if folder || custom.is_some() {
-        super::sidebar::Sidebar::tab_folder_icon(custom, || super::sidebar::folder_or_root(root))
+        super::sidebar::Sidebar::tab_folder_icon(custom, || match root {
+            Some(icon) => {
+                crate::assets::place_visual(path, icon, theme::icon(), theme::text_muted())
+            }
+            None => super::sidebar::folder_or_root(None),
+        })
     } else {
         crate::explorer::path_icon(path, theme::icon())
     }
@@ -396,7 +401,8 @@ fn add_drag(
     cx: &mut Context<Workspace>,
 ) {
     let settings = &SettingsStore::global(cx).read(cx).settings;
-    if settings.command_bar_locked || paths.is_empty()
+    if settings.command_bar_locked
+        || paths.is_empty()
         || parent.is_some_and(|i| {
             !settings
                 .command_bar
@@ -653,9 +659,14 @@ impl Workspace {
             })
             .on_drag_move(move |e: &DragMoveEvent<ExternalPaths>, _, cx| {
                 if e.bounds.contains(&e.event.position) {
-                    let blocked = external_bounds.borrow().iter().enumerate().any(|(ix, (bounds, folder))| {
-                        ix < visible && *folder && !entries_for_drop[ix].group() && bounds.contains(&e.event.position)
-                    });
+                    let blocked = external_bounds.borrow().iter().enumerate().any(
+                        |(ix, (bounds, folder))| {
+                            ix < visible
+                                && *folder
+                                && !entries_for_drop[ix].group()
+                                && bounds.contains(&e.event.position)
+                        },
+                    );
                     external_drop_effect(e, cx, !locked && !blocked);
                     cx.stop_propagation();
                 }
@@ -697,7 +708,11 @@ impl Workspace {
         )
         .size(IconButtonSize::Compact)
         .selected(locked)
-        .icon_color(if locked { theme::signal() } else { theme::text_muted() })
+        .icon_color(if locked {
+            theme::signal()
+        } else {
+            theme::text_muted()
+        })
         .tooltip(super::tooltip(lock_label))
         .on_click(cx.listener(|_, _, _, cx| {
             SettingsStore::global(cx).update(cx, |store, cx| {
