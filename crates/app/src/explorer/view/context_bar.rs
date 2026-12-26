@@ -315,10 +315,14 @@ impl Explorer {
             return items;
         }
         let (paste, new_folder) = self.folder_buttons();
-        [(paste, Item::Paste), (new_folder, Item::NewFolder)]
-            .into_iter()
-            .filter_map(|(drawn, item)| drawn.then_some(item))
-            .collect()
+        [
+            (paste, Item::Paste),
+            (new_folder, Item::NewFolder),
+            (self.can_batch_rename(), Item::BatchRename),
+        ]
+        .into_iter()
+        .filter_map(|(drawn, item)| drawn.then_some(item))
+        .collect()
     }
 
     /// The folder's info that never folds: the comparison's chip, paste and new folder (in the
@@ -350,6 +354,9 @@ impl Explorer {
                 Item::NewFolder if can_new => {
                     let button = new_folder_button(compact, cx);
                     buttons.push(self.bar_item(Item::NewFolder, button, cx));
+                }
+                Item::BatchRename if self.can_batch_rename() => {
+                    buttons.push(self.bar_item(*item, batch_rename_button(compact, cx), cx));
                 }
                 _ => {}
             }
@@ -626,11 +633,13 @@ impl Explorer {
                 .any(|entry| !entry.is_dir_like() && self.selection.contains(&entry.name))
         });
         let can_new = self.can_new_folder();
+        let can_batch = self.can_batch_rename();
         hide_order(self.peer_target().is_some(), self.selection.len())
             .iter()
             .copied()
             .filter(move |act| *act != Act::FileHash || has_file)
             .filter(move |act| *act != Act::NewFolder || can_new)
+            .filter(move |act| *act != Act::BatchRename || can_batch)
             .filter(move |act| !fixed || !act.changes())
             .filter(move |act| allows.is_none_or(|allows| act.allowed_by(allows)))
     }
@@ -654,6 +663,7 @@ impl Explorer {
         let compact = true;
         Some(match act {
             Act::NewFolder => new_folder_button(compact, cx),
+            Act::BatchRename => batch_rename_button(compact, cx),
             Act::Open => action_button(
                 "sel-open",
                 Icon::ArrowRight,
@@ -1114,6 +1124,18 @@ fn peer_name(peer: &Path) -> String {
 }
 
 /// "New folder" in the pane row: the same button with and without a selection.
+fn batch_rename_button(compact: bool, cx: &mut Context<Explorer>) -> AnyElement {
+    action_button(
+        "batch-rename",
+        Icon::BatchRename,
+        "批量重命名",
+        Tone::Normal,
+        compact,
+        cx.listener(|this, _: &ClickEvent, _, cx| this.open_batch_rename(cx)),
+    )
+    .into_any_element()
+}
+
 fn new_folder_button(compact: bool, cx: &mut Context<Explorer>) -> AnyElement {
     action_button(
         "new-folder",
@@ -1132,6 +1154,7 @@ fn new_folder_button(compact: bool, cx: &mut Context<Explorer>) -> AnyElement {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Act {
     NewFolder,
+    BatchRename,
     Open,
     Rename,
     Cut,
@@ -1148,6 +1171,7 @@ impl Act {
     const fn item(self) -> Item {
         match self {
             Self::NewFolder => Item::NewFolder,
+            Self::BatchRename => Item::BatchRename,
             Self::Open => Item::Open,
             Self::Rename => Item::Rename,
             Self::Cut => Item::Cut,
@@ -1163,7 +1187,12 @@ impl Act {
     /// It changes the folder the items are in.
     const fn changes(self) -> bool {
         match self {
-            Self::NewFolder | Self::Rename | Self::Cut | Self::MoveToPeer | Self::Delete => true,
+            Self::NewFolder
+            | Self::BatchRename
+            | Self::Rename
+            | Self::Cut
+            | Self::MoveToPeer
+            | Self::Delete => true,
             Self::Open | Self::Copy | Self::CopyToPeer | Self::CopyPath | Self::FileHash => false,
         }
     }
@@ -1172,7 +1201,7 @@ impl Act {
     const fn allowed_by(self, allows: Access) -> bool {
         match self {
             Self::NewFolder => allows.create,
-            Self::Rename => allows.rename,
+            Self::Rename | Self::BatchRename => allows.rename,
             Self::Cut | Self::MoveToPeer | Self::Delete => allows.delete,
             Self::Open | Self::Copy | Self::CopyToPeer | Self::CopyPath | Self::FileHash => true,
         }
@@ -1183,6 +1212,7 @@ impl Act {
     const fn of(item: Item) -> Option<Self> {
         Some(match item {
             Item::NewFolder => Self::NewFolder,
+            Item::BatchRename => Self::BatchRename,
             Item::Open => Self::Open,
             Item::Rename => Self::Rename,
             Item::Cut => Self::Cut,
@@ -1203,6 +1233,7 @@ const fn hide_order(peer: bool, count: usize) -> &'static [Act] {
     match (peer, count) {
         (true, _) => &[
             Act::NewFolder,
+            Act::BatchRename,
             Act::FileHash,
             Act::CopyPath,
             Act::CopyToPeer,
@@ -1211,6 +1242,7 @@ const fn hide_order(peer: bool, count: usize) -> &'static [Act] {
         ],
         (false, 1) => &[
             Act::NewFolder,
+            Act::BatchRename,
             Act::FileHash,
             Act::CopyPath,
             Act::Open,
@@ -1221,6 +1253,7 @@ const fn hide_order(peer: bool, count: usize) -> &'static [Act] {
         ],
         (false, _) => &[
             Act::NewFolder,
+            Act::BatchRename,
             Act::FileHash,
             Act::CopyPath,
             Act::Open,

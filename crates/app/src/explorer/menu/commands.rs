@@ -217,6 +217,7 @@ impl Explorer {
             C::ExpandAllGroups => self.expand_all_groups(cx),
             C::CopyPath => self.copy_paths(&targets, cx),
             C::FileHash => self.open_file_hashes(targets, cx),
+            C::BatchRename => self.open_batch_rename(cx),
             C::CopyRelativePath => self.copy_relative_paths(&targets),
             C::CopyAddress => self.copy_address(&targets),
             C::EditAddress => self.start_edit_path(window, cx),

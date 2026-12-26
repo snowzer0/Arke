@@ -1,8 +1,9 @@
 use super::{CommandBarItem, CommandIcon, CommandKind, SettingsStore, Workspace};
-use crate::components::{Button, ButtonVariant, Dialog, DialogWidth, field};
+use crate::components::{Button, ButtonVariant, Checkbox, Dialog, DialogWidth, field};
 use crate::explorer::DraggedFiles;
 use crate::text_input::{InputEvent, TextInput};
 use crate::theme;
+use crate::workspace_icon::{GLYPHS, glyph_label};
 use gpui::{
     App, Context, Entity, ExternalPaths, FocusHandle, Focusable, PathPromptOptions, Render,
     Subscription, WeakEntity, Window, div, prelude::*,
@@ -31,7 +32,13 @@ impl Workspace {
         }
         self.menu = None;
         let owner = cx.weak_entity();
+        let media = self.active_view().read(cx).media.clone();
         self.command_editor = Some(cx.new(|cx| Editor::new(owner, original, child, window, cx)));
+        if let Some(editor) = &self.command_editor {
+            editor.update(cx, |_, cx| {
+                cx.observe(&media, |_, _, cx| cx.notify()).detach();
+            });
+        }
         cx.notify();
     }
 }
@@ -48,6 +55,7 @@ pub(in crate::workspace) struct Editor {
     previous: Option<FocusHandle>,
     error: Option<&'static str>,
     preview: Option<(CommandIcon, Option<std::sync::Arc<gpui::RenderImage>>)>,
+    show_glyphs: bool,
     list_scroll: gpui::ScrollHandle,
     list_scrollbar: crate::scrollbar::ScrollbarDrag,
     _events: Vec<Subscription>,
@@ -74,35 +82,39 @@ impl Editor {
         let focus = cx.focus_handle();
         let mut events = Vec::new();
         for (input, is_path) in [(&path, true), (&name, false)] {
-            events.push(
-                cx.subscribe_in(
-                    input,
-                    window,
-                    move |this: &mut Self, _, event, window, cx| match event {
-                        InputEvent::Cancel => this.close(window, cx),
-                        InputEvent::Confirm => this.save(window, cx),
-                        InputEvent::Changed => {
-                            this.error = None;
-                            if is_path && this.child.is_some() && this.draft.group() {
-                                let text = this.path.read(cx).text().trim().trim_matches('"').to_owned();
-                                if let Ok(metadata) = std::fs::metadata(&text) {
-                                    let kind = if metadata.is_dir() {
-                                        Some(CommandKind::Folder)
-                                    } else if metadata.is_file() {
-                                        Some(CommandKind::File)
-                                    } else {
-                                        None
-                                    };
-                                    if let Some(kind) = kind {
-                                        this.current_mut().kind = kind;
-                                    }
+            events.push(cx.subscribe_in(
+                input,
+                window,
+                move |this: &mut Self, _, event, window, cx| match event {
+                    InputEvent::Cancel => this.close(window, cx),
+                    InputEvent::Confirm => this.save(window, cx),
+                    InputEvent::Changed => {
+                        this.error = None;
+                        if is_path && this.child.is_some() && this.draft.group() {
+                            let text = this
+                                .path
+                                .read(cx)
+                                .text()
+                                .trim()
+                                .trim_matches('"')
+                                .to_owned();
+                            if let Ok(metadata) = std::fs::metadata(&text) {
+                                let kind = if metadata.is_dir() {
+                                    Some(CommandKind::Folder)
+                                } else if metadata.is_file() {
+                                    Some(CommandKind::File)
+                                } else {
+                                    None
+                                };
+                                if let Some(kind) = kind {
+                                    this.current_mut().kind = kind;
                                 }
                             }
-                            cx.notify();
                         }
-                    },
-                ),
-            );
+                        cx.notify();
+                    }
+                },
+            ));
         }
         let draft = original
             .as_ref()
@@ -119,6 +131,7 @@ impl Editor {
             previous,
             error: None,
             preview: None,
+            show_glyphs: false,
             list_scroll: gpui::ScrollHandle::new(),
             list_scrollbar: crate::scrollbar::ScrollbarDrag::default(),
             _events: events,
@@ -152,6 +165,7 @@ impl Editor {
 
     fn select(&mut self, child: Option<usize>, window: &mut Window, cx: &mut Context<Self>) {
         self.child = child;
+        self.show_glyphs = false;
         let item = self.current();
         let path = item.path.to_string_lossy().into_owned();
         let name = item.name.clone();
@@ -232,6 +246,7 @@ impl Editor {
 
     #[cfg(windows)]
     fn pick_resource(&mut self, window: &Window, cx: &mut Context<Self>) {
+        use crate::shell::Shell as _;
         use std::os::windows::ffi::{OsStrExt, OsStringExt};
         use windows::Win32::{Foundation::HWND, UI::Shell::PickIconDlg};
         let mut icon = self
@@ -267,6 +282,9 @@ impl Editor {
         if unsafe { PickIconDlg(owner, &mut buffer, Some(&raw mut icon.index)) } != 0 {
             let end = buffer.iter().position(|&c| c == 0).unwrap_or(buffer.len());
             icon.path = std::ffi::OsString::from_wide(&buffer[..end]).into();
+            if let Some(path) = icon.path.to_str().filter(|path| path.contains('%')) {
+                icon.path = crate::platform::SystemShell.expand_env(path).into();
+            }
             self.set_icon(icon, cx);
             self.error = None;
             cx.notify();
@@ -274,6 +292,8 @@ impl Editor {
     }
 
     fn set_icon(&mut self, icon: CommandIcon, cx: &mut Context<Self>) {
+        self.show_glyphs = false;
+        self.current_mut().glyph = None;
         self.current_mut().icon = Some(icon.clone());
         self.preview = Some((icon.clone(), None));
         let task = cx.background_executor().spawn(async move {
@@ -301,6 +321,53 @@ impl Editor {
             });
         })
         .detach();
+    }
+
+    fn select_glyph(&mut self, name: Option<&str>, cx: &mut Context<Self>) {
+        self.preview = None;
+        self.show_glyphs = false;
+        self.error = None;
+        let item = self.current_mut();
+        item.icon = None;
+        item.glyph = name.map(str::to_owned);
+        cx.notify();
+    }
+
+    fn glyph_grid(&self, cx: &mut Context<Self>) -> gpui::Div {
+        let selected = self.current().glyph.as_deref();
+        div()
+            .flex()
+            .flex_col()
+            .children(GLYPHS.chunks(8).map(|row| {
+                div().flex().children(row.iter().map(|&(name, icon)| {
+                    let picked = selected == Some(name);
+                    div()
+                        .id(name)
+                        .flex_1()
+                        .h(theme::h_ctl())
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .cursor_pointer()
+                        .rounded(theme::r_8())
+                        .tooltip(crate::workspace::tooltip(glyph_label(name)))
+                        .when(picked, |d| d.bg(theme::signal_wash()))
+                        .when(!picked, |d| d.hover(|s| s.bg(theme::wash())))
+                        .child(
+                            gpui::svg()
+                                .path(icon.path())
+                                .size(theme::scaled_px(17.))
+                                .text_color(if picked {
+                                    theme::signal()
+                                } else {
+                                    theme::text()
+                                }),
+                        )
+                        .on_click(
+                            cx.listener(move |this, _, _, cx| this.select_glyph(Some(name), cx)),
+                        )
+                }))
+            }))
     }
 
     fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -554,10 +621,26 @@ impl Render for Editor {
             .as_ref()
             .filter(|(icon, _)| current.icon.as_ref() == Some(icon))
             .and_then(|(_, image)| image.clone());
+        let preview = if !current.folder() && current.icon.is_none() && current.glyph.is_none() {
+            self.owner
+                .update(cx, |workspace, cx| {
+                    workspace.command_file_icon(&current.path, cx)
+                })
+                .ok()
+                .flatten()
+        } else {
+            preview
+        };
         let icon = current
-            .icon
-            .as_ref()
-            .map(|icon| format!("{}, {}", icon.path.display(), icon.index))
+            .glyph
+            .as_deref()
+            .map(glyph_label)
+            .or_else(|| {
+                current
+                    .icon
+                    .as_ref()
+                    .map(|icon| format!("{}, {}", icon.path.display(), icon.index))
+            })
             .unwrap_or_else(|| "默认图标".into());
         let mut actions = div().flex().flex_wrap().gap(theme::s_4()).child(
             Button::new("icon-file", "选择图标文件")
@@ -566,7 +649,7 @@ impl Render for Editor {
         #[cfg(windows)]
         {
             actions = actions.child(
-                Button::new("icon-resource", "更改内置图标")
+                Button::new("icon-resource", "选择系统图标库")
                     .on_click(cx.listener(|this, _, window, cx| this.pick_resource(window, cx))),
             );
         }
@@ -589,7 +672,30 @@ impl Render for Editor {
                         ),
                 )
             })
-            .child("文本标签")
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .child("文本标签")
+                    .when(kind == CommandKind::File, |row| {
+                        let editor = cx.weak_entity();
+                        row.child(
+                            Checkbox::new(
+                                "command-show-extension",
+                                "显示后缀名",
+                                current.show_extension,
+                            )
+                            .key_stop()
+                            .on_toggle(move |checked, _, cx| {
+                                let _ = editor.update(cx, |this, cx| {
+                                    this.current_mut().show_extension = checked;
+                                    cx.notify();
+                                });
+                            }),
+                        )
+                    }),
+            )
             .child(field(&self.name, window, cx))
             .child("图标")
             .child(
@@ -601,20 +707,32 @@ impl Render for Editor {
                         &current.path,
                         current.folder(),
                         None,
+                        current.builtin_icon(),
                         preview,
                     ))
                     .child(div().min_w_0().truncate().child(icon)),
             )
             .child(
-                actions.child(
-                    Button::new("icon-reset", "重置")
-                        .disabled(current.icon.is_none())
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.current_mut().icon = None;
-                            cx.notify();
-                        })),
-                ),
+                actions
+                    .child(
+                        Button::new("icon-builtin", "选择内置图标")
+                            .variant(if self.show_glyphs {
+                                ButtonVariant::Primary
+                            } else {
+                                ButtonVariant::Standard
+                            })
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.show_glyphs = !this.show_glyphs;
+                                cx.notify();
+                            })),
+                    )
+                    .child(
+                        Button::new("icon-reset", "重置")
+                            .disabled(current.icon.is_none() && current.glyph.is_none())
+                            .on_click(cx.listener(|this, _, _, cx| this.select_glyph(None, cx))),
+                    ),
             )
+            .when(self.show_glyphs, |d| d.child(self.glyph_grid(cx)))
             .children(self.error.map(crate::components::error_line));
         let list = (self.draft.group() || !self.draft.children.is_empty()).then(|| self.list(cx));
         Dialog::new(
@@ -648,17 +766,20 @@ impl Render for Editor {
                 .flex_col()
                 .gap(theme::s_8())
                 .when_some(list, |d, list| {
-                    d.child(crate::scrollbar::nested(
-                        div()
-                            .id("command-list")
-                            .max_h(theme::scaled_px(150.))
-                            .overflow_y_scroll()
-                            .track_scroll(&self.list_scroll)
-                            .pr(theme::s_12())
-                            .child(list),
-                        &self.list_scroll,
-                        self.list_scrollbar.clone(),
-                    ).flex_none())
+                    d.child(
+                        crate::scrollbar::nested(
+                            div()
+                                .id("command-list")
+                                .max_h(theme::scaled_px(150.))
+                                .overflow_y_scroll()
+                                .track_scroll(&self.list_scroll)
+                                .pr(theme::s_12())
+                                .child(list),
+                            &self.list_scroll,
+                            self.list_scrollbar.clone(),
+                        )
+                        .flex_none(),
+                    )
                 })
                 .child(form.flex_none()),
         )

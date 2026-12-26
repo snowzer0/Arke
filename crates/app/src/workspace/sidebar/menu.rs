@@ -1564,11 +1564,17 @@ impl Workspace {
                         child.map_or(Some(parent), |ix| parent.children.get(ix))
                     });
                     let icon = item.and_then(|item| item.icon.clone());
+                    let glyph = item.and_then(|item| item.builtin_icon());
                     let root = folder.then(|| super::root_icon(path, &places)).flatten();
                     let custom = command_icons
                         .as_mut()
                         .filter(|_| *folder)
                         .and_then(|icons| icons.next().flatten());
+                    let custom = if !folder && glyph.is_none() && icon.is_none() {
+                        self.command_file_icon(path, cx)
+                    } else {
+                        custom
+                    };
                     let custom = icon
                         .as_ref()
                         .and_then(|icon| self.command_icon_image(icon, cx))
@@ -1577,7 +1583,7 @@ impl Workspace {
                         drag.custom = custom.clone();
                     }
                     Some(super::super::command_bar::command_icon(
-                        path, *folder, root, custom,
+                        path, *folder, root, glyph, custom,
                     ))
                 } else {
                     None

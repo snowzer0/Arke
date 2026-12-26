@@ -344,6 +344,15 @@ impl Explorer {
         let from_more = std::mem::take(&mut self.row_fold.menu_from_more);
         let row = self.row_fold.row.filter(|_| from_more);
         if from_more
+            && self.can_batch_rename()
+            && self.display.bar.shows(crate::layout::Item::BatchRename)
+        {
+            add_rows(
+                &mut entries,
+                vec![item("批量重命名", None, MenuCommand::BatchRename)],
+            );
+        }
+        if from_more
             && self.display.bar.shows(crate::layout::Item::FileHash)
             && targets.iter().any(|(_, dir)| !dir)
         {

@@ -15,6 +15,14 @@ pub(super) use editor::Editor;
 use std::sync::Arc;
 pub(super) type IconCache =
     RefCell<std::collections::HashMap<CommandIcon, Option<Arc<gpui::RenderImage>>>>;
+// Keep file metadata here, but let the shared media store own the decoded images.
+pub(super) type FileCache = RefCell<std::collections::HashMap<PathBuf, FileInfo>>;
+
+pub(super) struct FileInfo {
+    entry: Option<arke_core::Entry>,
+    checked: Option<std::time::Instant>,
+    loading: bool,
+}
 
 fn read_icon(icon: &CommandIcon) -> Option<Arc<gpui::RenderImage>> {
     let ext = icon.path.extension()?.to_str()?.to_ascii_lowercase();
@@ -40,6 +48,71 @@ fn read_icon(icon: &CommandIcon) -> Option<Arc<gpui::RenderImage>> {
 }
 
 impl Workspace {
+    pub(super) fn command_file_icon(
+        &self,
+        path: &Path,
+        cx: &mut Context<Self>,
+    ) -> Option<Arc<gpui::RenderImage>> {
+        if !path.is_absolute() {
+            return None;
+        }
+        let media = self.active_view().read(cx).media.clone();
+        if !media.update(cx, |store, _| store.media_allowed(path)) {
+            return None;
+        }
+        let mut files = self.command_files.borrow_mut();
+        let info = files.entry(path.to_path_buf()).or_insert_with(|| FileInfo {
+            entry: None,
+            checked: None,
+            loading: false,
+        });
+        let refresh = !info.loading
+            && info
+                .checked
+                .is_none_or(|time| time.elapsed().as_secs() >= 30);
+        let entry = info.entry.clone();
+        if refresh {
+            info.loading = true;
+        }
+        drop(files);
+        if refresh {
+            let path = path.to_path_buf();
+            let fs = self.services.fs.clone();
+            let task = cx.background_executor().spawn(async move {
+                let entry = fs.stat(&path).ok();
+                (path, entry)
+            });
+            cx.spawn(async move |this, cx| {
+                let (path, entry) = task.await;
+                let _ = this.update(cx, |this, cx| {
+                    this.command_files.borrow_mut().insert(
+                        path,
+                        FileInfo {
+                            entry,
+                            checked: Some(std::time::Instant::now()),
+                            loading: false,
+                        },
+                    );
+                    if let Some(editor) = &this.command_editor {
+                        App::notify(cx, editor.entity_id());
+                    }
+                    cx.notify();
+                });
+            })
+            .detach();
+        }
+        let entry = entry?;
+        let px = self.sidebar.read(cx).favorite_icon_px(theme::icon());
+        let thumbnail = (!entry.extension().eq_ignore_ascii_case("lnk")).then_some(px.max(64));
+        let key =
+            crate::media::MediaKey::at(path.to_path_buf(), &entry, thumbnail)?.with_icon_px(px);
+        let owner = cx.entity_id();
+        media.update(cx, |store, cx| {
+            store.want_side(owner, vec![key.clone()], cx);
+            store.get_or_nearby(&key)
+        })
+    }
+
     pub(super) fn command_icon_image(
         &self,
         icon: &CommandIcon,
@@ -82,6 +155,7 @@ pub(super) struct DraggedCommand {
     path: PathBuf,
     folder: bool,
     root: Option<crate::assets::Icon>,
+    glyph: Option<Icon>,
     pub(super) custom: Option<std::sync::Arc<gpui::RenderImage>>,
 }
 
@@ -104,6 +178,7 @@ impl Render for DraggedCommand {
                 &self.path,
                 self.folder,
                 self.root,
+                self.glyph,
                 self.custom.clone(),
             ))
             .child(self.label.clone())
@@ -290,8 +365,17 @@ pub(super) fn command_icon(
     path: &Path,
     folder: bool,
     root: Option<crate::assets::Icon>,
+    glyph: Option<Icon>,
     custom: Option<std::sync::Arc<gpui::RenderImage>>,
 ) -> AnyElement {
+    if let Some(glyph) = glyph {
+        return gpui::svg()
+            .path(glyph.path())
+            .size(theme::icon())
+            .flex_none()
+            .text_color(theme::text())
+            .into_any_element();
+    }
     if folder || custom.is_some() {
         super::sidebar::Sidebar::tab_folder_icon(custom, || match root {
             Some(icon) => {
@@ -305,6 +389,13 @@ pub(super) fn command_icon(
 }
 
 impl CommandBarItem {
+    pub(super) fn builtin_icon(&self) -> Option<Icon> {
+        let name = self.glyph.as_deref()?;
+        crate::workspace_icon::GLYPHS
+            .iter()
+            .find_map(|&(key, icon)| (key == name).then_some(icon))
+    }
+
     pub(super) fn folder(&self) -> bool {
         match self.kind {
             CommandKind::Legacy => self.path.is_dir(),
@@ -324,6 +415,12 @@ impl CommandBarItem {
         if self.group() {
             return "空文件夹".into();
         }
+        if !self.show_extension
+            && !self.folder()
+            && let Some(stem) = self.path.file_stem()
+        {
+            return stem.to_string_lossy().into_owned();
+        }
         self.path
             .file_name()
             .unwrap_or(self.path.as_os_str())
@@ -333,22 +430,20 @@ impl CommandBarItem {
 }
 
 fn item(path: PathBuf) -> CommandBarItem {
-    let name = path
-        .file_name()
-        .unwrap_or(path.as_os_str())
-        .to_string_lossy()
-        .into_owned();
-    CommandBarItem {
-        kind: if path.is_dir() {
+    let folder = path.is_dir();
+    let mut entry = CommandBarItem {
+        kind: if folder {
             CommandKind::Folder
         } else {
             CommandKind::File
         },
-        icon: None,
-        name,
         path,
-        children: Vec::new(),
+        ..Default::default()
+    };
+    if folder {
+        entry.name = entry.label();
     }
+    entry
 }
 
 fn add(parent: Option<usize>, paths: Vec<PathBuf>, cx: &mut App) {
@@ -469,6 +564,7 @@ pub(super) fn child_drag(
         label: entry.label(),
         path: path.clone(),
         folder: *folder,
+        glyph: entry.builtin_icon(),
         custom: None,
         root: folder
             .then(|| super::sidebar::root_icon(path, places))
@@ -759,7 +855,10 @@ impl Workspace {
             let path = entry.path.clone();
             let children = entry.children.clone();
             let group = entry.group();
-            let label = if children.is_empty() || entry.name.is_empty() {
+            let folder = folders[ix];
+            let label = if !folder {
+                entry.label()
+            } else if children.is_empty() || entry.name.is_empty() {
                 entry.name.clone()
             } else {
                 format!("{} ▾", entry.name)
@@ -768,8 +867,13 @@ impl Workspace {
             let bounds = Rc::new(Cell::new(None));
             let drawn = Rc::clone(&bounds);
             let anchor = Rc::clone(&bounds);
-            let folder = folders[ix];
+            let glyph = entry.builtin_icon();
             let custom = (folder && !group).then(|| icons.next().flatten()).flatten();
+            let custom = if !folder && glyph.is_none() && entry.icon.is_none() {
+                self.command_file_icon(&entry.path, cx)
+            } else {
+                custom
+            };
             let custom = entry
                 .icon
                 .as_ref()
@@ -794,7 +898,13 @@ impl Workspace {
                 .relative()
                 .rounded(theme::r_8())
                 .hover(|s| s.bg(theme::wash()))
-                .child(command_icon(&entry.path, folder, root, custom.clone()))
+                .child(command_icon(
+                    &entry.path,
+                    folder,
+                    root,
+                    glyph,
+                    custom.clone(),
+                ))
                 .when(!label.is_empty(), |d| d.child(label))
                 .tooltip(super::tooltip(entry.label()))
                 .when(
@@ -897,6 +1007,7 @@ impl Workspace {
                         path: drag_path,
                         folder,
                         root,
+                        glyph,
                         custom: custom.clone(),
                     },
                     |drag, _, _, cx| cx.new(|_| drag.clone()),

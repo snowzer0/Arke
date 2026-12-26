@@ -417,9 +417,8 @@ impl Workspace {
         window.focus(&focus, cx);
     }
 
-    /// A tab closed with the mouse (its close button, a middle click). On the horizontal strip
-    /// the tabs left keep their widths until the pointer leaves the strip (#488), so the next
-    /// tab's close button comes under the pointer.
+    /// Keep the common width for consecutive mouse closes (#488). Adaptive and
+    /// pinned tabs have individual widths that cannot stand in for the whole strip.
     pub(crate) fn close_tab_with_mouse(
         &mut self,
         ix: usize,
@@ -427,7 +426,15 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         if Self::horizontal_tabs(cx) && self.tabs.len() > 1 {
-            self.hold_tab_widths(ix);
+            if SettingsStore::global(cx)
+                .read(cx)
+                .settings
+                .adaptive_tab_width
+            {
+                self.release_tab_widths();
+            } else if self.tabs.get(ix).is_some_and(|tab| !tab.pinned) {
+                self.hold_tab_widths(ix);
+            }
         }
         self.close_tab(ix, window, cx);
     }

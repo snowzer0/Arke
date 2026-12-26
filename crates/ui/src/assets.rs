@@ -58,6 +58,7 @@ icons![
     Copy => "copy",
     Paste => "paste",
     Rename => "rename",
+    BatchRename => "batch-rename",
     Trash => "trash",
     // The Recycle Bin with something in it (#2213)
     TrashFull => "trash-full",

@@ -788,13 +788,7 @@ impl Explorer {
     /// folders visited or typed lately, newest first, each once, with a row that forgets them.
     /// While the path is being typed the typing ends: the list takes the keyboard, and choosing a
     /// place goes there.
-    pub(crate) fn show_recent(
-        &mut self,
-        at: Pixels,
-        keys: bool,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    fn show_recent(&mut self, keys: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.path_bar.editing = false;
         self.clear_suggestions();
         let recent = crate::settings::SettingsStore::global(cx)
@@ -826,6 +820,9 @@ impl Explorer {
                 group: true,
             });
         }
+        // The control extends 8 px to either side of its center. Anchor it
+        // consistently for pointer, keyboard and accessibility actions.
+        let at = self.path_bar.bounds.get().right() - theme::s_16();
         self.open_path_popup(Some(items), None, Menu::Recent, at, keys, window, cx);
     }
 
@@ -836,8 +833,7 @@ impl Explorer {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let at = self.path_bar.bounds.get().right() - theme::s_16();
-        self.show_recent(at, true, window, cx);
+        self.show_recent(true, window, cx);
     }
 
     // ───────────────────────── Autocomplete ─────────────────────────
@@ -1419,7 +1415,7 @@ impl Explorer {
                 if this.reopens_dismissed(Menu::Recent, None, e) {
                     return;
                 }
-                this.show_recent(e.position().x, e.is_keyboard(), window, cx);
+                this.show_recent(e.is_keyboard(), window, cx);
             }))
             .into_any_element()
     }
@@ -1715,15 +1711,22 @@ impl Explorer {
                 ))
                 .into_any_element(),
         };
-        // The drives and the recent locations list wider names than a folder's.
-        let wide = matches!(popup.menu, Menu::Roots | Menu::Recent);
+        let width = match popup.menu {
+            Menu::Recent => {
+                let bar = self.path_bar.bounds.get();
+                let inset = (bar.right() - popup.control.right()).max(px(0.));
+                (bar.size.width - inset * 2.).max(px(1.))
+            }
+            Menu::Roots => roots_popup_w(),
+            Menu::Levels | Menu::Tail => popup_w(),
+        };
         let panel = menu_panel("path-popup")
             .aria_label(match popup.menu {
                 Menu::Roots => t!("a11y.roots"),
                 Menu::Recent => t!("path.history"),
                 Menu::Levels | Menu::Tail => t!("a11y.subfolders"),
             })
-            .w(if wide { roots_popup_w() } else { popup_w() })
+            .w(width)
             .child(body);
         // A menu: a short fade where it is, as the context menus.
         if !crate::motion::enabled() {
@@ -2075,8 +2078,7 @@ fn crumb_recent(
     move |want, window, cx| {
         let _ = view.update(cx, |this, cx| {
             if want {
-                let at = this.path_bar.bounds.get().right() - theme::s_16();
-                this.show_recent(at, true, window, cx);
+                this.show_recent(true, window, cx);
             } else {
                 this.close_path_popup(window, cx);
             }

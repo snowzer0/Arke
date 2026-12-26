@@ -1064,7 +1064,10 @@ pub(crate) struct CommandIcon {
 pub(crate) struct CommandBarItem {
     pub(crate) kind: CommandKind,
     pub(crate) icon: Option<CommandIcon>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) glyph: Option<String>,
     pub(crate) name: String,
+    pub(crate) show_extension: bool,
     pub(crate) path: PathBuf,
     pub(crate) children: Vec<CommandBarItem>,
 }

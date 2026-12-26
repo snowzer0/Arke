@@ -1,6 +1,7 @@
 //! A transient, non-activating file preview, independent of the selection and Quick Look.
 
 use super::{AppEvent, PreviewBody, PreviewPane};
+use crate::theme::UiFont;
 use crate::{explorer::Services, settings::SettingsStore, theme};
 use arke_core::{
     Entry,
@@ -421,6 +422,7 @@ impl Render for PreviewWindow {
                     .child(measure.absolute().inset_0().size_full())
                     .overflow_hidden()
                     .py(theme::s_6())
+                    .ui_font()
                     .text_size(theme::fs_12())
                     .whitespace_normal()
                     .children(progress)

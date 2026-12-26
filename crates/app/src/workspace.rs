@@ -509,6 +509,7 @@ pub(crate) struct Workspace {
     /// Tabs on top: the strip's scroll and hover (`tabstrip.rs` keeps it).
     command_editor: Option<Entity<command_bar::Editor>>,
     command_icons: command_bar::IconCache,
+    command_files: command_bar::FileCache,
     command_break: Rc<std::cell::Cell<Option<usize>>>,
     command_success: Option<std::time::Instant>,
     command_visible: Rc<std::cell::Cell<usize>>,
@@ -784,6 +785,7 @@ impl Workspace {
             tab_layout: Rc::default(),
             command_editor: None,
             command_icons: Default::default(),
+            command_files: Default::default(),
             command_break: Rc::new(std::cell::Cell::new(None)),
             command_success: None,
             command_visible: Rc::new(std::cell::Cell::new(usize::MAX)),

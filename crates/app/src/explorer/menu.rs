@@ -202,6 +202,7 @@ pub(crate) enum MenuCommand {
     DeleteForever,
     CopyPath,
     FileHash,
+    BatchRename,
     /// Details tree: the item's path below the folder shown (`src\ui\view.rs`).
     CopyRelativePath,
     NewFolder,
@@ -394,6 +395,7 @@ pub(crate) const fn glyph_for(command: MenuCommand) -> Option<Icon> {
         }
         C::CopyPath | C::CopyRelativePath => Icon::CopyPath,
         C::FileHash => Icon::FileHash,
+        C::BatchRename => Icon::BatchRename,
         C::NewFolder | C::NewFolderIn | C::MoveToNewFolder => Icon::FolderPlus,
         C::Undo => Icon::Undo,
         C::Redo => Icon::Redo,

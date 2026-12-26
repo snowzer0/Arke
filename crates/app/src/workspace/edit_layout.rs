@@ -86,6 +86,7 @@ pub(in crate::workspace) const fn item_icon(item: Item) -> Icon {
         Item::SidebarToggle => Icon::Sidebar,
         Item::Paste => Icon::Paste,
         Item::NewFolder => Icon::FolderPlus,
+        Item::BatchRename => Icon::BatchRename,
         Item::Peer | Item::Copy => Icon::Copy,
         Item::CutToPeer => Icon::Cut,
         Item::CopyPath => Icon::CopyPath,

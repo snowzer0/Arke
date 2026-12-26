@@ -408,7 +408,14 @@ impl Workspace {
         window: &Window,
         cx: &App,
     ) -> Pixels {
-        let widest = self.unpinned_tab_width(side);
+        // A width held for consecutive closes applies only to uniform tabs.
+        let widest = if crate::settings::SettingsStore::try_global(cx)
+            .is_some_and(|store| store.read(cx).settings.adaptive_tab_width)
+        {
+            theme::scaled_px(200.)
+        } else {
+            self.unpinned_tab_width(side)
+        };
         let sidebar = self.sidebar.read(cx);
         let Some(row) = sidebar.props.tabs.rows.get(ix) else {
             return widest;

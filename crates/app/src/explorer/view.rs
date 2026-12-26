@@ -33,6 +33,7 @@ use crate::theme::{self, UiFont as _};
 pub(super) mod buttons;
 pub(super) mod cells;
 mod context_bar;
+mod batch_rename;
 mod file_hash;
 pub(super) mod decor;
 mod flow;

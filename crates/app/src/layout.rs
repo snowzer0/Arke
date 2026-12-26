@@ -91,6 +91,7 @@ pub(crate) enum Item {
     SidebarToggle,
     Paste,
     NewFolder,
+    BatchRename,
     /// Copy to the other side in split view.
     Peer,
     CutToPeer,
@@ -132,6 +133,7 @@ impl Region {
             Self::PaneActions => &[
                 Item::Paste,
                 Item::NewFolder,
+                Item::BatchRename,
                 Item::Peer,
                 Item::CutToPeer,
                 Item::Open,
@@ -210,7 +212,7 @@ impl Area {
 
 impl Item {
     /// Every item.
-    pub(crate) const ALL: [Self; 29] = [
+    pub(crate) const ALL: [Self; 30] = [
         Self::Back,
         Self::Forward,
         Self::Refresh,
@@ -218,6 +220,7 @@ impl Item {
         Self::SidebarToggle,
         Self::Paste,
         Self::NewFolder,
+        Self::BatchRename,
         Self::Peer,
         Self::CutToPeer,
         Self::Open,
@@ -252,6 +255,7 @@ impl Item {
             Self::SidebarToggle => "sidebar_toggle",
             Self::Paste => "paste",
             Self::NewFolder => "new_folder",
+            Self::BatchRename => "batch-rename",
             Self::Peer => "peer",
             Self::CutToPeer => "cut-to-peer",
             Self::Open => "open",
@@ -285,6 +289,7 @@ impl Item {
             }
             Self::Paste
             | Self::NewFolder
+            | Self::BatchRename
             | Self::Peer
             | Self::CutToPeer
             | Self::Open
@@ -332,6 +337,7 @@ impl Item {
             Self::SidebarToggle => t!("layout.sidebar_toggle"),
             Self::Paste => t!("ctx.paste"),
             Self::NewFolder => t!("ctx.new_folder"),
+            Self::BatchRename => "批量重命名".into(),
             Self::Peer => t!("menu.copy_to_other_pane"),
             Self::CutToPeer => t!("sel.cut_peer"),
             Self::Open => t!("sel.open"),
@@ -392,6 +398,7 @@ impl Item {
             "edit-layout" => Self::EditLayout,
             "paste" => Self::Paste,
             "new-folder" => Self::NewFolder,
+            "batch-rename" => Self::BatchRename,
             "sel-copy-peer" => Self::Peer,
             "sel-move-peer" => Self::CutToPeer,
             "sel-open" => Self::Open,
