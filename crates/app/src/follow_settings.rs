@@ -89,11 +89,6 @@ pub(crate) fn follow_autostart_setting(
     services: &Services,
     cx: &mut App,
 ) {
-    // Debug builds share the installed app's settings. Do not let a debug launch rewrite
-    // the user's Startup shortcut to point at target/debug/arke.exe.
-    if cfg!(debug_assertions) {
-        return;
-    }
     // Portable mode writes nothing to the system (#345).
     if paths::is_portable() {
         log::info!("portable: no startup shortcut");
