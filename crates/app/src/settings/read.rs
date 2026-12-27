@@ -204,6 +204,7 @@ macro_rules! settings {
             });
             *other = keys;
             settings.nav_hidden.retain(|key| key != "edit_layout");
+            settings.update_auto = false;
             (settings, unread)
         }
     };

@@ -16,7 +16,8 @@ use rust_i18n::t;
 
 use super::Workspace;
 use super::settings_panel::{
-    SettingsEvent, SettingsPanel, Ui, choice_with, expander_spoken, row_control, row_text, set,
+    SettingsEvent, SettingsPanel, Ui, card_min_h, choice_with, expander_spoken, read_row, readable,
+    row_control, row_icon, set, text_column,
 };
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
@@ -249,7 +250,7 @@ fn body(
         quiet,
         source,
         admin,
-        by_hand,
+        by_hand: _,
     } = facts;
     // Scoop or winget owns the exe: channels and checks don't apply, point at its command instead.
     if let Some(manager) = update::package_manager() {
@@ -265,7 +266,9 @@ fn body(
                     div()
                         .text_size(theme::fs_12())
                         .text_color(theme::text_muted())
-                        .child(t!("update.repository", manager = manager.name()).into_owned()),
+                        .child(readable(
+                            t!("update.repository", manager = manager.name()).into_owned(),
+                        )),
                 )
                 .child(button(
                     "update-repository",
@@ -329,30 +332,12 @@ fn body(
         None,
         ui,
     );
-    // Turning it on looks for an update right away, not at the next hourly round.
-    let auto = crate::components::Switch::new("update-auto", s.update_auto)
-        .key_stop()
-        .on_toggle(|_, _, cx| {
-            set(cx, |st| st.update_auto = !st.update_auto);
-            update::auto_changed(cx);
-        })
-        .into_any_element();
-    // Above the settings that say how it goes on by itself.
     let settings = [
         row(
             t!("update.channel"),
             Some(t!("update.channel_desc")),
             channel,
         ),
-        if let Some(how_open) = by_hand {
-            row_with(
-                t!("update.auto"),
-                Some((t!("update.admin_auto"), asks_desc(how_open, panel.clone()))),
-                auto,
-            )
-        } else {
-            row(t!("update.auto"), Some(t!("update.auto_desc")), auto)
-        },
     ];
     let out = |status: Status| {
         div()
@@ -485,34 +470,26 @@ pub(super) fn route_row(
         Ok(_) => (t!("update.route_desc").into_owned(), theme::text_subtle()),
         Err(err) => (err.to_string(), theme::danger()),
     };
-    let a11y = crate::a11y::active();
-    let spoken = SharedString::from(desc.clone());
-    div()
+    let title = SharedString::from(t!("update.route").into_owned());
+    let desc = SharedString::from(desc);
+    let row = div()
+        .min_h(card_min_h())
+        .px(theme::s_16())
+        .py(theme::s_12())
         .flex()
         .items_center()
-        .gap(theme::s_12())
-        .when(a11y, |d| {
-            d.child(crate::a11y::described_scope(
-                t!("update.route").into_owned().into(),
-                Some(spoken),
-            ))
-        })
-        .child(
-            row_text(
-                t!("update.route").into_owned().into(),
-                Some(
-                    div()
-                        .text_size(theme::fs_12())
-                        .text_color(color)
-                        .child(desc)
-                        .into_any_element(),
-                ),
-            )
-            .text_size(theme::fs_14()),
-        )
-        .child(row_control(field).flex_1().max_w(theme::scaled_px(420.)))
-        .when(a11y, |d| d.child(crate::a11y::end_label_scope()))
-        .into_any_element()
+        .gap(theme::s_16());
+    read_row(row, &title, Some(desc.clone()), |row| {
+        let desc = div()
+            .text_size(theme::fs_12())
+            .text_color(color)
+            .child(desc)
+            .into_any_element();
+        row.child(row_icon(Icon::Globe, theme::text_muted()))
+            .child(text_column(title.clone(), Some(desc)).text_size(theme::fs_14()))
+            .child(row_control(field).flex_1().max_w(theme::scaled_px(420.)))
+    })
+    .into_any_element()
 }
 
 /// Which way the last update request went, while a route is set: through it, or to GitHub
@@ -533,7 +510,7 @@ fn route_used() -> Option<AnyElement> {
         div()
             .text_size(theme::fs_12())
             .text_color(color)
-            .child(text)
+            .child(readable(text))
             .into_any_element(),
     )
 }
@@ -653,25 +630,16 @@ fn row_with(
     desc: Option<(Cow<'static, str>, AnyElement)>,
     control: AnyElement,
 ) -> AnyElement {
-    // The control on the right is named after the row for screen readers (#322).
-    let a11y = crate::a11y::active();
+    let title = SharedString::from(title.into_owned());
     let (spoken, desc) = desc
         .map(|(spoken, el)| (SharedString::from(spoken.into_owned()), el))
         .unzip();
-    div()
-        .flex()
-        .items_center()
-        .gap(theme::s_12())
-        .when(a11y, |d| {
-            d.child(crate::a11y::described_scope(
-                SharedString::from(title.to_string()),
-                spoken,
-            ))
-        })
-        .child(row_text(title.into_owned().into(), desc).text_size(theme::fs_14()))
-        .child(row_control(control))
-        .when(a11y, |d| d.child(crate::a11y::end_label_scope()))
-        .into_any_element()
+    let row = div().flex().items_center().gap(theme::s_12());
+    read_row(row, &title, spoken, |row| {
+        row.child(text_column(title.clone(), desc).text_size(theme::fs_14()))
+            .child(row_control(control))
+    })
+    .into_any_element()
 }
 
 fn status_block(status: Status) -> AnyElement {

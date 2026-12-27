@@ -315,8 +315,7 @@ impl Render for PreviewWindow {
                             pane.previewer.look_scrollbar.clone(),
                             pane.previewer.look_hscrollbar.clone(),
                         ),
-                        f32::from(window.viewport_size().width)
-                            / f32::from(window.viewport_size().height).max(1.),
+                        (window.viewport_size(), window.scale_factor()),
                         select,
                     )
                 };

@@ -292,7 +292,9 @@ pub fn run() -> std::process::ExitCode {
     let mut args = parse_args();
     // As the folder handler the shell hands over every folder, virtual ones included: what Arke
     // can't show goes to Explorer right away, before anything is initialized.
-    if let Some(target) = args.path.as_deref().and_then(Path::to_str) {
+    // Not a place Arke wrote itself for a new window of its own (`instance::PLACE_ARG`).
+    let asked = args.path.as_deref().filter(|_| !args.own_place);
+    if let Some(target) = asked.and_then(Path::to_str) {
         // A Linux desktop hands its file manager GIO's URIs too (`trash:///`, `sftp://`).
         #[cfg(target_os = "linux")]
         let route = arke_core::takeover::route_desktop_uri(target)
@@ -365,6 +367,21 @@ fn hand_to_explorer(target: &str) {
             }
         }
     }
+}
+
+/// Once the resident Arke has `path` to show: a print server goes to File Explorer too (#2142),
+/// as from Arke's COM class (`folder_com.rs`). Asked on a thread of its own, as this one is
+/// marked as the UI thread.
+#[cfg(windows)]
+fn hand_over_print_server(path: &Path) {
+    std::thread::scope(|scope| {
+        let ask = || {
+            let probe = platform::sys::SystemNetProbe;
+            open_request::hand_over_print_server(&probe, path, hand_to_explorer);
+        };
+        // Ignored: had it failed, Arke's window would still be there with the server.
+        let _ = scope.spawn(ask).join();
+    });
 }
 
 #[expect(
@@ -513,6 +530,10 @@ fn app_main(mut args: Args) {
         };
         match hand_off(&request) {
             HandOff::Done => {
+                #[cfg(windows)]
+                if let Some(server) = args.path.as_deref() {
+                    hand_over_print_server(server);
+                }
                 // A "Show in folder" caller may still be selecting: stay until the stand-in
                 // shell window is done.
                 if let Some(linger) = linger {
@@ -709,20 +730,8 @@ fn app_main(mut args: Args) {
                 cx,
             );
         }
-        // Auto-update: delete the old binary left from last time; check a bit after startup so it
-        // doesn't compete, then every hour while Arke keeps running (it can stay in the
-        // notification area for days). `auto_check` skips a tick that comes too soon after a check.
-        // A download that is waiting (from before Windows restarted) waits again; with
-        // automatic updates on it goes in when Arke quits (`update_quiet.rs`).
+        // Keep normal shutdown handling without restoring or installing old pending updates.
         if bench.is_none() {
-            let (pending_tx, pending_rx) = flume::bounded(1);
-            explorer::spawn_thread("update-cleanup", move || {
-                let pending = update::clean_up_old();
-                if pending.is_some() {
-                    update_quiet::probe_install_folder();
-                }
-                let _ = pending_tx.send(pending);
-            });
             update_quiet::mark_resident(resident, background);
             cx.on_app_quit(|cx| {
                 // Before the update goes in, which uses up why Arke quits.
@@ -732,23 +741,6 @@ fn app_main(mut args: Args) {
                 // The process ends right after: the last lines (why it quit) go in the file first.
                 crashlog::flush(Duration::from_millis(200));
                 async {}
-            })
-            .detach();
-            cx.spawn(async move |cx| {
-                cx.background_executor()
-                    .timer(Duration::from_secs(15))
-                    .await;
-                if let Ok(Some(file)) = pending_rx.recv_async().await {
-                    cx.update(|cx| update_quiet::restore(file, cx));
-                }
-                // Hourly (`update::CHECK_EVERY_SECS` says why): nothing tells this PC that a
-                // release came out, so there is no event to wait for instead.
-                loop {
-                    cx.update(update::auto_check);
-                    cx.background_executor()
-                        .timer(Duration::from_secs(3600))
-                        .await;
-                }
             })
             .detach();
         }
