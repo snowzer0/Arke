@@ -577,7 +577,7 @@ impl Sidebar {
             .on_click(self.on_window(move |this, e: &ClickEvent, window, cx| {
                 let kind = super::super::pages::PageKind::Recycle;
                 if !this.ctrl_clicked_page(kind, e.modifiers(), window, cx) {
-                    this.open_recycle(false, window, cx);
+                    this.open_recycle(Workspace::sidebar_opens_in_tab(cx), window, cx);
                 }
             }))
             .on_mouse_down(
@@ -599,7 +599,9 @@ impl Sidebar {
             move || super::super::sidebar_keys::NavRow {
                 depth: 0,
                 expanded: None,
-                open: std::rc::Rc::new(|this, window, cx| this.open_recycle(false, window, cx)),
+                open: std::rc::Rc::new(|this, window, cx| {
+                    this.open_recycle(Workspace::sidebar_opens_in_tab(cx), window, cx);
+                }),
                 expand: None,
                 menu: Some(std::rc::Rc::new(move |_, _| row_menu.clone())),
                 pin: None,

@@ -1214,6 +1214,14 @@ pub(super) static ROWS: &[Row] = &[
     // Belongs to the row above, which is what differs from the default and is put back.
     .when(|p| p.s.new_tab == NewTabAction::Folder),
     Row::new(
+        (P::TabsWindows, G::Tabs, 32),
+        "sidebar-new-tab",
+        "settings.sidebar_new_tab",
+        tabs_sidebar::sidebar_new_tab,
+    )
+    .sub()
+    .holds(on_off!(sidebar_new_tab)),
+    Row::new(
         (P::TabsWindows, G::Tabs, 40),
         "last-tab",
         "settings.last_tab",

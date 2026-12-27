@@ -314,7 +314,7 @@ impl Explorer {
     }
 
     /// What the tip says of the item under the resting mouse.
-    fn hover_told(&self) -> Option<Told> {
+    fn hover_told(&self, in_preview: bool) -> Option<Told> {
         let item = self.hover_info.item.as_ref().filter(|i| i.at.is_some())?;
         let entry = &item.entry;
         // The list may have changed under a mouse that didn't move.
@@ -337,7 +337,8 @@ impl Explorer {
             facts.push(t!("sel.modified", date = date.to_string()).into_owned());
         }
         Some(Told {
-            name: (!self.hover_info.whole.get()).then(|| SharedString::from(&*entry.name)),
+            name: (in_preview || !self.hover_info.whole.get())
+                .then(|| SharedString::from(&*entry.name)),
             tags: self.hover_info.tags.borrow().clone(),
             kind: kind.join(" · "),
             facts: facts.join(" · "),
@@ -345,14 +346,14 @@ impl Explorer {
     }
 
     pub(super) fn hover_footer(&self) -> Option<AnyElement> {
-        self.hover_told()
+        self.hover_told(true)
             .map(|told| told.lines().into_any_element())
     }
 
     /// The tip's lines, for tests.
     #[cfg(test)]
     pub(crate) fn hover_info_lines(&self) -> Option<Vec<String>> {
-        let told = self.hover_told()?;
+        let told = self.hover_told(false)?;
         let tags = super::tagging::names_of(&told.tags);
         let name = told.name.map(|name| name.to_string());
         Some(
@@ -431,7 +432,7 @@ struct HoverTip {
 impl Render for HoverTip {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let told = (!tooltips_hidden(window))
-            .then(|| self.explorer.upgrade()?.read(cx).hover_told())
+            .then(|| self.explorer.upgrade()?.read(cx).hover_told(false))
             .flatten();
         div().children(told.map(|told| below_pointer(told.card())))
     }

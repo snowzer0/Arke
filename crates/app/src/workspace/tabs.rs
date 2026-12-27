@@ -1180,8 +1180,11 @@ impl Workspace {
         true
     }
 
-    /// A click on a folder in the sidebar: opens it here, or with Ctrl in a new tab, in the
-    /// background or with Shift too in front, as a link in a browser (#291).
+    pub(super) fn sidebar_opens_in_tab(cx: &App) -> bool {
+        SettingsStore::try_global(cx).is_none_or(|store| store.read(cx).settings.sidebar_new_tab)
+    }
+
+    /// Ctrl opens in the background, or in front with Shift. Plain clicks follow the sidebar setting.
     pub(super) fn open_clicked(
         &mut self,
         path: PathBuf,
@@ -1192,9 +1195,9 @@ impl Workspace {
         if self.open_favorite_file(&path, cx) {
             return;
         }
-        if modifiers.control {
+        if modifiers.control || Self::sidebar_opens_in_tab(cx) {
             let at = self.end_of_tabs();
-            self.open_folder_tab(path, at, modifiers.shift, window, cx);
+            self.open_folder_tab(path, at, !modifiers.control || modifiers.shift, window, cx);
         } else {
             self.navigate_active(path, window, cx);
         }

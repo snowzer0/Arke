@@ -111,6 +111,15 @@ const SKELETON_PULSE: Duration = Duration::from_millis(1200);
 const IMAGE_SIDE: u32 = 1600;
 /// Bytes read for text previews (scrolled past, the rest of the file is read as needed)
 const TEXT_HEAD: u64 = 64 * 1024;
+
+/// Shared body metrics for text previews. Quick Look applies its zoom on top of the
+/// appearance settings. Use the same rounded height for drawing and virtual scrolling.
+pub(super) fn preview_text_metrics(zoom: f32) -> (Pixels, Pixels) {
+    let size = theme::fs_14() * zoom;
+    let line_height = gpui::phi().to_pixels(size.into(), size).round().max(px(1.));
+    (size, line_height)
+}
+
 /// Max lines in Markdown previews
 const TEXT_LINES: usize = 400;
 /// Max folder preview entries (beyond that only the total is shown)

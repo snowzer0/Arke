@@ -515,7 +515,7 @@ impl Sidebar {
                             })),
                     )
                     .child(self.new_tab_button(cx))
-                    .child(tab_layout_button(false)),
+                    .children(tab_layout_button(false, cx)),
             });
         self.nav_row(
             header,

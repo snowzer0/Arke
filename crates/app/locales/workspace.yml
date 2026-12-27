@@ -4573,6 +4573,24 @@ layout.scene_split:
   uk: Вибрано в розділеному поданні
   sk: Výber v rozdelenom zobrazení
   cs: Výběr v rozděleném zobrazení
+layout.visible_tag:
+  en: "Click to hide"
+  zh-TW: "點一下關閉"
+  zh-CN: "点击关闭"
+  de: "Zum Ausblenden klicken"
+  es: "Haz clic para ocultar"
+  pt-BR: "Clique para ocultar"
+  ja: "クリックで非表示"
+  ru: "Щелкните, чтобы скрыть"
+  fr: "Cliquez pour masquer"
+  ko: "클릭하여 숨기기"
+  th: "คลิกเพื่อซ่อน"
+  vi: "Bấm để ẩn"
+  it: "Fai clic per nascondere"
+  pl: "Kliknij, aby ukryć"
+  uk: "Клацніть, щоб приховати"
+  sk: "Kliknutím skryjete"
+  cs: "Kliknutím skryjete"
 layout.hidden_tag:
   en: "Hidden, click to show"
   zh-TW: "已隱藏，點一下顯示"

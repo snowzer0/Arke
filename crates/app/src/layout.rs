@@ -89,6 +89,8 @@ pub(crate) enum Item {
     /// (#948): it can be hidden (Ctrl+B still works) but stays where it is, so it is in no
     /// region's order.
     SidebarToggle,
+    /// The fixed button that moves the tabs between the top and the sidebar.
+    TabLayoutToggle,
     Paste,
     NewFolder,
     BatchRename,
@@ -119,6 +121,8 @@ pub(crate) enum Item {
     /// The Shelf's row and its items, under the Recycle Bin as built; it moves on its own since
     /// 0.13 (#1028).
     Shelf,
+    /// The fixed save-workspace button beside the workspace icons.
+    SaveWorkspace,
     ThisPc,
     Network,
     /// The vertical tabs (with the tabs on top, the sidebar has none).
@@ -183,11 +187,15 @@ impl Area {
     /// The items that can be hidden in it, in their built-in order (the sidebar's button after
     /// the navigation group's).
     fn hideable(self) -> impl Iterator<Item = Item> {
-        let toggle = (self == Self::Nav).then_some(Item::SidebarToggle);
+        let fixed: &[Item] = match self {
+            Self::Nav => &[Item::SidebarToggle, Item::TabLayoutToggle],
+            Self::Sidebar => &[Item::SaveWorkspace],
+            Self::PaneBar => &[],
+        };
         self.regions()
             .iter()
             .flat_map(|r| r.items().iter().copied())
-            .chain(toggle)
+            .chain(fixed.iter().copied())
             .filter(|item| item.hideable())
     }
 
@@ -212,12 +220,13 @@ impl Area {
 
 impl Item {
     /// Every item.
-    pub(crate) const ALL: [Self; 30] = [
+    pub(crate) const ALL: [Self; 32] = [
         Self::Back,
         Self::Forward,
         Self::Refresh,
         Self::EditLayout,
         Self::SidebarToggle,
+        Self::TabLayoutToggle,
         Self::Paste,
         Self::NewFolder,
         Self::BatchRename,
@@ -240,6 +249,7 @@ impl Item {
         Self::Favorites,
         Self::RecycleBin,
         Self::Shelf,
+        Self::SaveWorkspace,
         Self::ThisPc,
         Self::Network,
         Self::Tabs,
@@ -253,6 +263,7 @@ impl Item {
             Self::Refresh => "refresh",
             Self::EditLayout => "edit_layout",
             Self::SidebarToggle => "sidebar_toggle",
+            Self::TabLayoutToggle => "tab_layout_toggle",
             Self::Paste => "paste",
             Self::NewFolder => "new_folder",
             Self::BatchRename => "batch-rename",
@@ -275,6 +286,7 @@ impl Item {
             Self::Favorites => "favorites",
             Self::RecycleBin => "recycle_bin",
             Self::Shelf => "shelf",
+            Self::SaveWorkspace => "save_workspace",
             Self::ThisPc => "this_pc",
             Self::Network => "network",
             Self::Tabs => "tabs",
@@ -284,9 +296,8 @@ impl Item {
     /// The region it is in.
     pub(crate) const fn region(self) -> Region {
         match self {
-            Self::Back | Self::Forward | Self::Refresh | Self::EditLayout | Self::SidebarToggle => {
-                Region::Nav
-            }
+            Self::Back | Self::Forward | Self::Refresh | Self::EditLayout
+            | Self::SidebarToggle | Self::TabLayoutToggle => Region::Nav,
             Self::Paste
             | Self::NewFolder
             | Self::BatchRename
@@ -306,25 +317,22 @@ impl Item {
             | Self::Favorites
             | Self::RecycleBin
             | Self::Shelf
+            | Self::SaveWorkspace
             | Self::ThisPc
             | Self::Network
             | Self::Tabs => Region::Sidebar,
         }
     }
 
-    /// Whether it can be taken off. The tabs stay, as they are what is open (moving them on top
-    /// is the tab strip's own button). Back and Forward can go too (#948): Alt+Left and Alt+Right
-    /// and the mouse's side buttons still go back and forward, and the path bar's ⌄ still lists
-    /// the folders visited last.
+    /// Keep the open tabs and the entry point to the layout editor available.
     pub(crate) const fn hideable(self) -> bool {
-        !matches!(self, Self::Tabs)
+        !matches!(self, Self::Tabs | Self::EditLayout)
     }
 
     /// Whether it moves among the others of its region (for the navigation group's buttons,
-    /// among those at its place): all but the sidebar's button, which stays at the right of the
-    /// sidebar's top row.
+    /// among those at its place). Fixed controls stay in place.
     pub(crate) const fn orderable(self) -> bool {
-        !matches!(self, Self::SidebarToggle)
+        !matches!(self, Self::SidebarToggle | Self::SaveWorkspace | Self::TabLayoutToggle)
     }
 
     /// Its name in menus and in what screen readers are told.
@@ -335,6 +343,7 @@ impl Item {
             Self::Refresh => t!("layout.refresh"),
             Self::EditLayout => t!("layout.edit"),
             Self::SidebarToggle => t!("layout.sidebar_toggle"),
+            Self::TabLayoutToggle => t!("layout.strip_place"),
             Self::Paste => t!("ctx.paste"),
             Self::NewFolder => t!("ctx.new_folder"),
             Self::BatchRename => "批量重命名".into(),
@@ -357,6 +366,7 @@ impl Item {
             Self::Favorites => t!("sidebar.favorites"),
             Self::RecycleBin => t!("recycle.title"),
             Self::Shelf => t!("shelf.title"),
+            Self::SaveWorkspace => t!("workspaces.save_these"),
             Self::ThisPc => t!("sidebar.this_pc"),
             Self::Network => t!("sidebar.network"),
             Self::Tabs => t!("sidebar.tabs"),
@@ -588,6 +598,12 @@ pub(crate) fn move_foot(s: &mut Settings, item: Item, to_foot: bool) -> bool {
 
 /// Whether `item` was taken off.
 pub(crate) fn is_hidden(item: Item, s: &Settings) -> bool {
+    if !item.hideable() {
+        return false;
+    }
+    if item == Item::SaveWorkspace {
+        return s.hide_save_workspace;
+    }
     match item.region() {
         Region::Nav => s.nav_hidden.iter().any(|k| k == item.key()),
         Region::PaneActions | Region::PaneTools => {
@@ -698,6 +714,10 @@ pub(crate) fn put_nav_at(s: &mut Settings, place: NavPlace) {
 
 /// Takes `item` off (`true`) or puts it back. Items that can't be hidden stay.
 pub(crate) fn set_hidden(s: &mut Settings, item: Item, hidden: bool) {
+    if item == Item::SaveWorkspace {
+        s.hide_save_workspace = hidden;
+        return;
+    }
     if hidden && !item.hideable() {
         return;
     }
@@ -821,6 +841,7 @@ pub(crate) fn is_builtin(area: Area, s: &Settings) -> bool {
         Area::Sidebar => {
             s.sidebar_order.is_empty()
                 && s.sidebar_foot.is_none()
+                && !s.hide_save_workspace
                 && s.hidden_sections.is_empty()
                 && s.hidden_places.is_empty()
                 && s.place_order.is_empty()
@@ -843,6 +864,7 @@ pub(crate) struct Saved {
     recycle: bool,
     /// What was moved in or out of the sidebar's bottom row (`Settings::sidebar_foot`).
     foot: Option<Vec<String>>,
+    hide_save_workspace: bool,
     /// The sidebar's places taken off one by one (`Settings::hidden_places`).
     places: Vec<std::path::PathBuf>,
     /// The order of its places (`Settings::place_order`).
@@ -865,6 +887,7 @@ impl Saved {
             Area::Sidebar => {
                 s.sidebar_order.clone_from(&self.order);
                 s.sidebar_foot.clone_from(&self.foot);
+                s.hide_save_workspace = self.hide_save_workspace;
                 s.hidden_sections.clone_from(&self.sections);
                 s.recycle_pinned = self.recycle;
                 s.hidden_places.clone_from(&self.places);
@@ -887,6 +910,7 @@ pub(crate) fn reset(s: &mut Settings, area: Area) -> Saved {
         sections: Vec::new(),
         recycle: true,
         foot: None,
+        hide_save_workspace: false,
         places: Vec::new(),
         place_order: Vec::new(),
     }
@@ -919,6 +943,7 @@ fn save(s: &Settings, area: Area) -> Saved {
             Vec::new()
         },
         recycle: s.recycle_pinned,
+        hide_save_workspace: area == Area::Sidebar && s.hide_save_workspace,
         foot: (area == Area::Sidebar)
             .then(|| s.sidebar_foot.clone())
             .flatten(),
@@ -1440,7 +1465,9 @@ mod tests {
         );
         // Hidden: in its place, not drawn.
         set_hidden(&mut s, Item::EditLayout, true);
-        assert_eq!(nav_at(NavPlace::SidebarTop, &s), [Item::Back]);
+        assert_eq!(nav_at(NavPlace::SidebarTop, &s), [Item::Back, Item::EditLayout]);
+        set_hidden(&mut s, Item::Back, true);
+        assert_eq!(nav_at(NavPlace::SidebarTop, &s), [Item::EditLayout]);
         assert_eq!(
             nav_order(NavPlace::SidebarTop, &s),
             [Item::Back, Item::EditLayout]
@@ -1490,7 +1517,7 @@ mod tests {
         let mut s = Settings {
             pane_bar_hidden: vec!["cut".to_owned()],
             hidden_sections: vec![SidebarSection::Network],
-            nav_hidden: vec!["edit_layout".to_owned()],
+            nav_hidden: vec!["tab_layout_toggle".to_owned()],
             nav_pane_bar: vec!["back".to_owned()],
             tab_strip_place: TabStripPlace::TitleBar,
             ..Settings::default()

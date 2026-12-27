@@ -896,7 +896,7 @@ impl Workspace {
                 .into_any_element(),
         ];
         if part.ends_row() {
-            end.push(sidebar::tab_layout_button(true).into_any_element());
+            end.extend(sidebar::tab_layout_button(true, cx).map(IntoElement::into_any_element));
         }
         // After the tabs, so it reads their layout of this frame.
         end.push(self.strip_watch(part.side, edges));

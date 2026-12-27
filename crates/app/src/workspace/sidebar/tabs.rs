@@ -285,15 +285,23 @@ pub(in crate::workspace) fn set_tab_layout(
 }
 
 /// Toggles tabs between the sidebar and the top. `horizontal` is the current layout.
-pub(in crate::workspace) fn tab_layout_button(horizontal: bool) -> Stateful<Div> {
+pub(in crate::workspace) fn tab_layout_button(horizontal: bool, cx: &App) -> Option<Stateful<Div>> {
+    use crate::layout::Item;
+    use crate::layout::marks::{self, Mark};
     use crate::settings::TabLayout;
+    let item = Item::TabLayoutToggle;
+    let hidden = SettingsStore::try_global(cx)
+        .is_some_and(|store| crate::layout::is_hidden(item, &store.read(cx).settings));
+    if hidden && !marks::on() {
+        return None;
+    }
     let tip = if horizontal {
         t!("sidebar.tabs_to_side")
     } else {
         t!("sidebar.tabs_to_top")
     }
     .to_string();
-    IconButton::new(
+    let button = IconButton::new(
         "toggle-tab-layout",
         if horizontal {
             Icon::TabsSide
@@ -317,6 +325,8 @@ pub(in crate::workspace) fn tab_layout_button(horizontal: bool) -> Stateful<Div>
         set_tab_layout(layout, "the tab layout button", cx);
     })
     .tooltip_below(tip)
+    .when(hidden, |d| d.opacity(0.4));
+    Some(marks::mark(button, Mark::Item(item)))
 }
 
 impl Workspace {

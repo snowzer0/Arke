@@ -3343,6 +3343,24 @@ settings.new_tab:
   uk: Під час відкриття нової вкладки
   sk: Pri otvorení novej karty
   cs: Při otevření nové karty
+settings.sidebar_new_tab:
+  en: "Open sidebar locations in a new tab and switch to it"
+  zh-TW: "在新分頁中開啟側邊欄位置並切換到該分頁"
+  zh-CN: "在新标签页中打开侧栏位置并切换到该标签页"
+  de: "Orte der Seitenleiste in einem neuen Tab öffnen und zu ihm wechseln"
+  es: "Abrir ubicaciones de la barra lateral en una pestaña nueva y cambiar a ella"
+  pt-BR: "Abrir locais da barra lateral em uma nova aba e alternar para ela"
+  ja: "サイドバーの場所を新しいタブで開いて切り替える"
+  ru: "Открывать папки боковой панели в новой вкладке и переходить к ней"
+  fr: "Ouvrir les emplacements de la barre latérale dans un nouvel onglet et y accéder"
+  ko: "사이드바 위치를 새 탭에서 열고 해당 탭으로 전환"
+  th: "เปิดตำแหน่งในแถบด้านข้างในแท็บใหม่แล้วสลับไปที่แท็บนั้น"
+  vi: "Mở vị trí trên thanh bên trong thẻ mới và chuyển sang thẻ đó"
+  it: "Apri le posizioni della barra laterale in una nuova scheda e passa a essa"
+  pl: "Otwieraj lokalizacje z paska bocznego w nowej karcie i przełączaj na nią"
+  uk: "Відкривати розташування з бічної панелі в новій вкладці й переходити до неї"
+  sk: "Otvoriť umiestnenia z bočného panela na novej karte a prepnúť na ňu"
+  cs: "Otevřít umístění z postranního panelu na nové kartě a přepnout na ni"
 settings.new_tab_box:
   en: Go to folder
   zh-TW: 前往資料夾

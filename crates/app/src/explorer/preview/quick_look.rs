@@ -942,7 +942,6 @@ impl PreviewPane {
                     doc,
                     Some(zoom),
                     wrap,
-                    preview.entry.extension().eq_ignore_ascii_case("txt"),
                     &self.previewer.look_scroll,
                     select,
                 );

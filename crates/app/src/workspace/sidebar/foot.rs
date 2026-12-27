@@ -121,7 +121,7 @@ pub(super) fn recycle_events<E: InteractiveElement + StatefulInteractiveElement>
 ) -> E {
     el.on_click(sidebar.on_window(|this, e: &ClickEvent, window, cx| {
         if !this.ctrl_clicked_page(PageKind::Recycle, e.modifiers(), window, cx) {
-            this.open_recycle(false, window, cx);
+            this.open_recycle(Workspace::sidebar_opens_in_tab(cx), window, cx);
         }
     }))
     .on_mouse_down(
@@ -426,7 +426,9 @@ impl Sidebar {
             el,
             shape,
             "recycle",
-            Rc::new(|this, window, cx| this.open_recycle(false, window, cx)),
+            Rc::new(|this, window, cx| {
+                this.open_recycle(Workspace::sidebar_opens_in_tab(cx), window, cx);
+            }),
             Some(Rc::new(|_, cx| super::recycle_menu(cx))),
         )
     }
@@ -699,6 +701,10 @@ impl Sidebar {
     /// "+": opens the card that saves the tabs as a workspace, and closes it. Quiet until there is
     /// one; nothing before the saved ones are read.
     pub(in crate::workspace) fn foot_save(&self, shape: Shape, cx: &App) -> Option<AnyElement> {
+        let hidden = self.props.hide_save_workspace;
+        if hidden && !marks::on() {
+            return None;
+        }
         let store = WorkspaceStore::try_global(cx)?.read(cx);
         if !store.loaded() {
             return None;
@@ -718,6 +724,8 @@ impl Sidebar {
         };
         let el = Self::foot_button(button, shape, icon)
             .w(shape.workspace_w())
+            .map(|d| marks::mark(d, Mark::Item(Item::SaveWorkspace)))
+            .when(hidden, |d| d.opacity(0.4))
             .a11y_open_close(
                 open,
                 self.workspace.clone(),

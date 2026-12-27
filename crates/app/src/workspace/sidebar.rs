@@ -359,6 +359,10 @@ pub(super) struct SidebarProps {
     pub(super) workspace_name: Option<String>,
     /// The card for a new workspace is open: "+" stays marked, and closes it.
     pub(super) making_workspace: bool,
+    /// The layout editor can hide the save button independently of the workspace icons.
+    pub(super) hide_save_workspace: bool,
+    /// Redraw the vertical tabs heading when its layout toggle changes visibility.
+    pub(super) hide_tab_layout_toggle: bool,
     /// The window's tabs.
     pub(super) tabs: TabsSnapshot,
 }
@@ -1237,6 +1241,14 @@ impl Workspace {
             nav_tips: (self.nav_tip(true, cx), self.nav_tip(false, cx)),
             workspace_name: self.shown_workspace_name(cx),
             making_workspace: self.making_workspace(cx),
+            hide_save_workspace: crate::settings::SettingsStore::global(cx)
+                .read(cx)
+                .settings
+                .hide_save_workspace,
+            hide_tab_layout_toggle: crate::layout::is_hidden(
+                crate::layout::Item::TabLayoutToggle,
+                &crate::settings::SettingsStore::global(cx).read(cx).settings,
+            ),
             tabs,
         }
     }

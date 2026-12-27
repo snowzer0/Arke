@@ -31,7 +31,7 @@
 //! - Dragging an item lifts it, as the favorites' tiles do: a copy that looks like it (a button,
 //!   or a row of the sidebar) follows the pointer where it was taken, its place stays empty
 //!   with a line where it lands, and the others slide out of the way (the sidebar's rows too).
-//! - Hidden items keep their place, faded with a badge: a click shows one again. Dragged to the
+//! - A click toggles visibility. Hidden items keep their place, faded with a badge. Dragged to the
 //!   red bin at the dock's end an item is hidden; one that can't be (the tabs) isn't taken, the
 //!   bin fading and saying so. The sidebar's button only hides: it stays where it is (#948).
 //! - The dock lies under the window's content (which it pushes up, so it covers nothing):
@@ -84,6 +84,7 @@ pub(in crate::workspace) const fn item_icon(item: Item) -> Icon {
         Item::Refresh => Icon::Refresh,
         Item::EditLayout | Item::Rename => Icon::Rename,
         Item::SidebarToggle => Icon::Sidebar,
+        Item::TabLayoutToggle => Icon::TabsSide,
         Item::Paste => Icon::Paste,
         Item::NewFolder => Icon::FolderPlus,
         Item::BatchRename => Icon::BatchRename,
@@ -103,6 +104,7 @@ pub(in crate::workspace) const fn item_icon(item: Item) -> Icon {
         Item::Home => Icon::KfHome,
         Item::Favorites => Icon::Pin,
         Item::Shelf => Icon::Shelf,
+        Item::SaveWorkspace => Icon::Plus,
         Item::ThisPc => Icon::Drive,
         Item::Network => Icon::NetDrive,
         Item::Tabs => Icon::TabsSide,
@@ -458,10 +460,12 @@ impl Arrangement {
     fn stops(&self) -> Vec<Stop> {
         let mut stops: Vec<Stop> = self.nav_top.iter().map(|i| Stop::Piece(*i)).collect();
         stops.extend(places::with_places(&self.sections, &self.places));
+        stops.push(Stop::Piece(Item::SaveWorkspace));
         stops.extend(self.foot.iter().map(|i| Stop::Piece(*i)));
         // The sidebar's button (#948), which only hides: after the sections, so they keep
         // their places after the navigation group's.
         stops.push(Stop::Piece(Item::SidebarToggle));
+        stops.push(Stop::Piece(Item::TabLayoutToggle));
         stops.extend(self.nav_pane.iter().map(|i| Stop::Piece(*i)));
         stops.extend(
             self.actions
@@ -500,7 +504,7 @@ impl Arrangement {
             .chain(&self.sections)
             .chain(&self.foot)
             .copied()
-            .chain(std::iter::once(Item::SidebarToggle))
+            .chain([Item::SaveWorkspace, Item::SidebarToggle, Item::TabLayoutToggle])
     }
 }
 
@@ -591,7 +595,7 @@ fn shift(s: &mut Settings, item: Item, to: KeyMove, scene: Scene) -> Option<Stri
     }
 }
 
-/// Whether `item` can be hidden: not the tabs (what is open).
+/// Whether `item` can be hidden.
 const fn hideable(item: Item) -> bool {
     item.hideable()
 }
@@ -620,8 +624,19 @@ fn on_pane_bar(target: Target) -> bool {
     )
 }
 
+/// These fixed buttons can be dragged to the bin but cannot be reordered.
+const fn bin_only(item: Item) -> bool {
+    matches!(item, Item::SaveWorkspace | Item::TabLayoutToggle)
+}
+
 /// Whether `target` takes `item`: what a drag over it lights up for.
 fn takes(target: Target, item: Item) -> bool {
+    if bin_only(item) {
+        return target == Target::Tray;
+    }
+    if target == Target::Item(Item::TabLayoutToggle) {
+        return false;
+    }
     // The sidebar's button stays where it is: only the bin takes it.
     let nav = item.region() == Region::Nav && item.orderable();
     if nav && on_pane_bar(target) {
@@ -641,6 +656,9 @@ fn takes(target: Target, item: Item) -> bool {
 /// region is where the drag left it. What screen readers are told, or `None` when nothing
 /// changed.
 fn land(s: &mut Settings, target: Target, item: Item, scene: Scene) -> Option<String> {
+    if target == Target::Item(Item::TabLayoutToggle) {
+        return None;
+    }
     let nav = item.region() == Region::Nav && item.orderable();
     if nav && on_pane_bar(target) {
         return place_nav(s, item, NavPlace::PaneBar, None);
@@ -1362,7 +1380,7 @@ impl Paint {
 
     /// `item` drawn as `base`: dragged by the pointer (a copy that looks like it follows), a
     /// stop of the keyboard, read by screen readers as `label`; under the pointer the dock's
-    /// hint line names it; a click on a hidden one shows it again.
+    /// hint line names it; a click toggles visibility where allowed.
     fn handle(
         &self,
         base: Div,
@@ -1386,16 +1404,16 @@ impl Paint {
                     this.point_layout_cursor(stop, cx);
                 }),
             )
-            .when(hidden, |d| {
+            .when(hideable(item), |d| {
                 d.on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                    this.show_layout_item(item, cx);
+                    this.set_layout_item_hidden(item, !hidden, cx);
                 }))
             })
             .on_hover(cx.listener(move |this, over: &bool, _, cx| {
                 this.hover_layout(stop, *over, cx);
             }))
-            // The Shelf moves with the favorites (R-7): picked up, it went nowhere (#1027).
-            .when(item.orderable(), |d| d.on_drag(
+            // Fixed controls can be dragged to the bin without changing their position.
+            .when(item.orderable() || bin_only(item), |d| d.on_drag(
                 DraggedPiece { item },
                 move |dragged: &DraggedPiece, grab, _, cx| {
                     reorder.lift(dragged.item, grab);
@@ -1644,7 +1662,7 @@ impl Paint {
 
     /// What the item under the pointer is, on a label just under it (over it near the window's
     /// foot): its name and, for one the pane bar draws only in some state, that state, or that
-    /// it is hidden and a click shows it. Not during a drag.
+    /// the visibility action available on click. Not during a drag.
     fn hover_label(&self, hovered: Option<Stop>, arrangement: &Arrangement) -> Option<AnyElement> {
         if self.dragging.is_some() || self.dragging_place.is_some() {
             return None;
@@ -1670,6 +1688,7 @@ impl Paint {
             _ => return None,
         };
         let at = *at?;
+        let can_hide = matches!(hovered, Some(Stop::Piece(item)) if hideable(item) && !hidden);
         let state = if hidden {
             Some(t!("layout.hidden_tag"))
         } else {
@@ -1707,7 +1726,15 @@ impl Paint {
                     .text_size(theme::fs_11())
                     .text_color(theme::signal())
                     .child(state)
-            }));
+            }))
+            .when(can_hide, |d| {
+                d.child(
+                    div()
+                        .text_size(theme::fs_11())
+                        .text_color(theme::signal())
+                        .child(t!("layout.visible_tag")),
+                )
+            });
         Some(label.into_any_element())
     }
 
@@ -2264,22 +2291,15 @@ impl Workspace {
             self.layout_said(Some(cant_hide_text(item)), cx);
             return;
         }
-        let said = change(cx, |s| {
-            (!layout::is_hidden(item, s)).then(|| {
-                layout::set_hidden(s, item, true);
-                layout::hidden_text(item, true)
-            })
-        })
-        .flatten();
-        self.layout_said(said, cx);
+        self.set_layout_item_hidden(item, true, cx);
     }
 
-    /// A hidden item shows again (a click, or Enter on it).
-    fn show_layout_item(&mut self, item: Item, cx: &mut Context<Self>) {
+    /// Click toggles visibility. Delete hides and Enter shows a hidden item.
+    fn set_layout_item_hidden(&mut self, item: Item, hidden: bool, cx: &mut Context<Self>) {
         let said = change(cx, |s| {
-            layout::is_hidden(item, s).then(|| {
-                layout::set_hidden(s, item, false);
-                layout::hidden_text(item, false)
+            (layout::is_hidden(item, s) != hidden).then(|| {
+                layout::set_hidden(s, item, hidden);
+                layout::hidden_text(item, hidden)
             })
         })
         .flatten();
@@ -2294,7 +2314,7 @@ impl Workspace {
     /// the editor.
     fn press_layout_cursor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         match self.layout_cursor(cx) {
-            Some(Stop::Piece(item)) => self.show_layout_item(item, cx),
+            Some(Stop::Piece(item)) => self.set_layout_item_hidden(item, false, cx),
             Some(Stop::Place(key)) => self.hide_layout_place(key, false, cx),
             Some(Stop::Scene(scene)) => self.set_layout_scene(scene, cx),
             Some(Stop::Tabs(place)) => {
@@ -2710,7 +2730,8 @@ mod tests {
             "kept for the next time"
         );
         assert!(!takes(Target::Tray, Item::Tabs));
-        for item in [Item::Back, Item::Forward, Item::EditLayout] {
+        assert!(!takes(Target::Tray, Item::EditLayout));
+        for item in [Item::Back, Item::Forward, Item::TabLayoutToggle] {
             assert!(takes(Target::Tray, item), "{item:?}");
         }
     }

@@ -119,7 +119,7 @@ impl super::sidebar::Sidebar {
                 // Home while it is shown stays: closing it would close the tab that was
                 // opened for it (#581), and File Explorer's Home doesn't toggle either.
                 if !this.ctrl_clicked_page(super::pages::PageKind::Home, e.modifiers(), window, cx) {
-                    this.open_home(false, window, cx);
+                    this.open_home(Workspace::sidebar_opens_in_tab(cx), window, cx);
                 }
             }))
             // Middle click opens it in a new tab behind.

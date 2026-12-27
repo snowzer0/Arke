@@ -22,7 +22,7 @@ use crate::assets::Icon;
 use crate::theme::{self, UiFont as _};
 
 /// One Markdown document, with the pictures read from its folder (#554), its text selectable on
-/// `select`'s surface. `large` is Quick Look: bigger text and more room between blocks.
+/// `select`'s surface. `large` is Quick Look, with more room between blocks.
 pub(super) fn markdown(
     doc: &Doc,
     images: &MdImages,
@@ -40,15 +40,12 @@ pub(super) fn markdown_at(
     zoom: f32,
     select: &TextSelect,
 ) -> AnyElement {
+    let (body, line_height) = super::preview::preview_text_metrics(zoom);
     let layout = Layout {
         images,
         large,
         zoom,
-        body: if large {
-            theme::fs_15()
-        } else {
-            theme::fs_13()
-        } * zoom,
+        body,
         next_id: Cell::new(0),
         select,
     };
@@ -58,6 +55,7 @@ pub(super) fn markdown_at(
         .gap(layout.block_gap())
         .ui_font()
         .text_size(layout.body)
+        .line_height(line_height)
         .text_color(theme::text())
         .children(doc.blocks.iter().map(|b| layout.block(b, Tone::Normal)))
         .into_any_element()
@@ -143,6 +141,7 @@ impl Layout<'_> {
                 d.pb(theme::s_6()).border_b_1().border_color(theme::line())
             })
             .text_size(size)
+            .line_height(gpui::phi())
             .child(self.text(text, theme::FW_STRONG, tone))
             .into_any_element()
     }
@@ -231,14 +230,6 @@ impl Layout<'_> {
                 div()
                     .px(theme::s_12())
                     .py(theme::s_8())
-                    .font_family(theme::mono_font())
-                    .text_size(
-                        if self.large {
-                            theme::fs_13()
-                        } else {
-                            theme::fs_12()
-                        } * self.zoom,
-                    )
                     .child(text_piece(
                         self.select,
                         SharedString::from(text.to_owned()),
@@ -411,9 +402,6 @@ fn text_run(len: usize, style: Style, weight: FontWeight, tone: Tone) -> TextRun
     } else {
         weight
     });
-    if style.code {
-        font.family = theme::mono_font();
-    }
     if style.emph {
         font.style = FontStyle::Italic;
     }

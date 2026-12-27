@@ -454,18 +454,14 @@ pub(super) fn document_at(
                             .map(theme::preview_sheet)
                             .rounded(theme::r_12())
                     })
-                    .child(document_view(doc, large, zoom, select)),
+                    .child(document_view(doc, zoom, select)),
             ),
         )
         .into_any_element()
 }
 
-fn document_view(doc: &Document, large: bool, zoom: f32, select: &TextSelect) -> AnyElement {
-    let body = if large {
-        theme::fs_15()
-    } else {
-        theme::fs_13()
-    } * zoom;
+fn document_view(doc: &Document, zoom: f32, select: &TextSelect) -> AnyElement {
+    let (body, line_height) = super::preview_text_metrics(zoom);
     let small = theme::fs_12() * zoom;
     let blocks = doc.blocks.iter().map(|block| match block {
         Block::Heading { level, spans } => div()
@@ -476,6 +472,7 @@ fn document_view(doc: &Document, large: bool, zoom: f32, select: &TextSelect) ->
                 _ => body,
             })
             .font_weight(theme::FW_STRONG)
+            .line_height(gpui::phi())
             .child(rich(spans, select))
             .into_any_element(),
         Block::Paragraph(spans) if spans.is_empty() => div().h(theme::s_4()).into_any_element(),
@@ -492,7 +489,7 @@ fn document_view(doc: &Document, large: bool, zoom: f32, select: &TextSelect) ->
             )
             .child(div().flex_1().min_w_0().child(rich(spans, select)))
             .into_any_element(),
-        Block::Table(rows) => table_view(rows, small, select),
+        Block::Table(rows) => table_view(rows, body, select),
         Block::PageBreak => div()
             .my(theme::s_8())
             .h(px(1.))
@@ -525,6 +522,7 @@ fn document_view(doc: &Document, large: bool, zoom: f32, select: &TextSelect) ->
         .gap(theme::s_6())
         .ui_font()
         .text_size(body)
+        .line_height(line_height)
         .text_color(theme::text())
         .children(blocks)
         .when(doc.truncated, |d| d.child(truncated_note()))

@@ -1117,6 +1117,8 @@ pub(crate) struct Settings {
     pub(crate) new_tab: NewTabAction,
     /// The folder of [`NewTabAction::Folder`]; kept while another action is chosen.
     pub(crate) new_tab_folder: Option<PathBuf>,
+    /// Open sidebar destinations in the foreground without replacing the current tab.
+    pub(crate) sidebar_new_tab: bool,
     /// What closing the last tab does (#253, #255).
     pub(crate) last_tab: LastTabAction,
     pub(crate) density: Density,
@@ -1229,14 +1231,15 @@ pub(crate) struct Settings {
     /// `shelf`, `recycle_bin`), once one was moved. `None` until then: those that were not
     /// arranged elsewhere (`layout::foot`).
     pub(crate) sidebar_foot: Option<Vec<String>>,
+    /// Hide the sidebar's save-workspace button without hiding saved workspaces.
+    pub(crate) hide_save_workspace: bool,
     /// The pane bar's buttons in the order arranged, the actions' and the view tools' together
     /// (`layout.rs` keys), empty for the built-in order.
     pub(crate) pane_bar_order: Vec<String>,
     /// The pane bar's buttons taken off it (`layout.rs` keys): their keys, menus and commands
     /// still work.
     pub(crate) pane_bar_hidden: Vec<String>,
-    /// The navigation group's buttons taken off it (`refresh`, `edit_layout`); Back and Forward
-    /// always show.
+    /// Hidden navigation buttons, including the fixed tab layout toggle.
     pub(crate) nav_hidden: Vec<String>,
     /// The navigation group's buttons in the sidebar's top row, in their order (`layout.rs`
     /// keys: `back`, `forward`, `refresh`, `edit_layout`); one in neither list goes here after
@@ -1561,6 +1564,7 @@ impl Default for Settings {
             adaptive_tab_width: false,
             new_tab: NewTabAction::default(),
             new_tab_folder: None,
+            sidebar_new_tab: true,
             last_tab: LastTabAction::default(),
             density: Density::default(),
             preview_pane: false,
@@ -1611,6 +1615,7 @@ impl Default for Settings {
             place_order: Vec::new(),
             sidebar_order: Vec::new(),
             sidebar_foot: None,
+            hide_save_workspace: false,
             pane_bar_order: Vec::new(),
             pane_bar_hidden: Vec::new(),
             nav_hidden: Vec::new(),

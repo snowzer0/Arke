@@ -716,15 +716,14 @@ impl Sidebar {
     }
 
     /// The buttons of the sidebar's top row a narrow sidebar has room for, beside the mark and the
-    /// sidebar's own button, which they pushed out over the tabs (#985). The layout editor's goes
-    /// first (it is in the menus too), then Refresh (F5), then Forward.
+    /// sidebar's own button. Keep the layout editor available even in a narrow sidebar.
     fn fitting(mut here: Vec<(crate::layout::Item, bool)>) -> Vec<(crate::layout::Item, bool)> {
         use crate::layout::Item;
         let mark = theme::s_4() + theme::icon() + theme::s_8() + theme::s_2();
         let toggle = theme::s_2() + theme::h_ctl() + theme::s_8();
         let room = theme::sidebar_full_width() - theme::s_12() - mark - toggle;
         let button = theme::h_ctl() + theme::s_2();
-        for item in [Item::EditLayout, Item::Refresh, Item::Forward] {
+        for item in [Item::Refresh, Item::Forward, Item::Back] {
             if button * here.len() as f32 <= room {
                 break;
             }
@@ -1058,7 +1057,7 @@ impl Sidebar {
         )
         .on_click(self.on_window(move |this, e: &ClickEvent, window, cx| {
             if !this.ctrl_clicked_page(super::pages::PageKind::Home, e.modifiers(), window, cx) {
-                this.open_home(false, window, cx);
+                this.open_home(Workspace::sidebar_opens_in_tab(cx), window, cx);
             }
         }))
         .on_mouse_down(

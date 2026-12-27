@@ -62,9 +62,7 @@ const MEASURED_MAX: usize = 1 << 16;
 const MEASURED_KEEP: usize = 4096;
 /// Block requests the reader serves when they pile up (fast scrolling): the newest.
 const QUEUE_KEEP: usize = 8;
-/// Line height in Quick Look, roomier like an editor (the pane keeps GPUI's default, phi).
-const LOOK_LINE_HEIGHT: f32 = 1.6;
-/// Advance of a Cascadia Mono character in ems, for estimating where lines wrap.
+/// Estimated average character width in ems. Actual row heights come from GPUI.
 const CHAR_EM: f32 = 0.6;
 /// A wrapped line longer than this, in bytes, is cut into rows by width alone and only its rows on
 /// screen are laid out ([`long_line`]). Laid out whole, a JSON file that is one line of 60 KB
@@ -842,6 +840,7 @@ fn code_lines(texts: Vec<String>, color: Option<(&Lang, Carry)>) -> Vec<CodeLine
 /// What a layout model's estimates were made for; any change starts it over.
 #[derive(Clone, Copy, PartialEq)]
 struct LayoutKey {
+    appearance: u32,
     line_h: Pixels,
     text_w: Pixels,
     wrap: bool,
@@ -916,8 +915,11 @@ impl TextLayout {
             return;
         }
         let was = self.key.map(|_| self.y_of(self.anchor, len));
-        // Text is as wide at any view width; only a new text size changes it.
-        if self.key.is_none_or(|old| old.line_h != key.line_h) {
+        // A different font or weight can change widths even at the same line height.
+        if self
+            .key
+            .is_none_or(|old| old.appearance != key.appearance || old.line_h != key.line_h)
+        {
             self.widest = Pixels::ZERO;
         }
         self.key = Some(key);
@@ -1295,31 +1297,19 @@ fn widest_probe(layout: Rc<RefCell<TextLayout>>) -> impl IntoElement {
 }
 
 /// Text and code: line numbers on the left; long lines wrap and the number stays aligned to the
-/// first row. `zoom` is Quick Look's text scale (`None` in the pane, which is smaller and drawn on
-/// a sheet). Without `wrap` (tables) lines stay whole and the view scrolls sideways. Its lines are
+/// first row. `zoom` is Quick Look's text scale (`None` in the pane). Without `wrap` (tables)
+/// lines stay whole and the view scrolls sideways. Its lines are
 /// the pieces of `select`'s surface, by line number.
 pub(super) fn code_view(
     doc: &Rc<TextDoc>,
     zoom: Option<f32>,
     wrap: bool,
-    ui_font: bool,
     scroll: &ScrollHandle,
     select: &TextSelect,
 ) -> AnyElement {
     let large = zoom.is_some();
     let zoom = zoom.unwrap_or(1.);
-    let font = if large {
-        theme::fs_13() * zoom
-    } else {
-        theme::fs_12()
-    };
-    // In pixels the way GPUI works out a line height, so the rows are exactly this tall.
-    let spacing = if large {
-        gpui::relative(LOOK_LINE_HEIGHT)
-    } else {
-        gpui::phi()
-    };
-    let line_h = spacing.to_pixels(font.into(), font).round().max(px(1.));
+    let (font, line_h) = super::preview_text_metrics(zoom);
     let count = doc.count();
     let digits = count.max(1).to_string().len();
     // Line numbers take about 8 px a digit at normal size.
@@ -1374,8 +1364,8 @@ pub(super) fn code_view(
         area.overflow_scroll().flex().items_start()
     };
     area.track_scroll(scroll)
-        .when(ui_font, |d| d.ui_font())
-        .when(!ui_font, |d| d.font_family(theme::mono_font()))
+        .ui_font()
+        .font_weight(theme::fw_text())
         .text_size(font)
         .line_height(line_h)
         .when(large, |d| d.py(theme::s_12()))
@@ -1467,6 +1457,7 @@ fn plan_frame(
     let len = |ix: usize| doc.len_of(ix);
     let mut lay = layout.borrow_mut();
     let key = LayoutKey {
+        appearance: theme::look(),
         line_h: look.line_h,
         text_w,
         wrap: look.wrap,
@@ -1543,6 +1534,7 @@ mod tests {
         let len = |_: usize| 10;
         let mut layout = TextLayout::default();
         let key = LayoutKey {
+            appearance: 0,
             line_h: px(10.),
             text_w: px(100.),
             wrap: true,
@@ -1570,6 +1562,7 @@ mod tests {
         let len = |_: usize| 50;
         let mut layout = TextLayout::default();
         let key = LayoutKey {
+            appearance: 0,
             line_h: px(10.),
             text_w: px(500.),
             wrap: true,

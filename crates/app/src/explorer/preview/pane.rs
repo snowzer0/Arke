@@ -1110,7 +1110,6 @@ impl PreviewPane {
                 doc,
                 None,
                 !Self::is_table_text(preview),
-                preview.entry.extension().eq_ignore_ascii_case("txt"),
                 scroll,
                 select,
             ),

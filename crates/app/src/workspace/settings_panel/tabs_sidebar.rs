@@ -120,6 +120,15 @@ pub(super) fn new_tab(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElemen
     )
 }
 
+pub(super) fn sidebar_new_tab(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    sub_row(
+        t!("settings.sidebar_new_tab"),
+        switch("sidebar-new-tab", p.s.sidebar_new_tab, |st| {
+            st.sidebar_new_tab = !st.sidebar_new_tab;
+        }),
+    )
+}
+
 pub(super) fn new_tab_folder(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement {
     folder_row(
         "new-tab-folder",
