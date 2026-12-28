@@ -7,7 +7,7 @@
 
 use std::borrow::Cow;
 
-use gpui::{AnyElement, ClickEvent, Context, Entity, Focusable as _, Window, div, prelude::*};
+use gpui::{AnyElement, ClickEvent, Context, div, prelude::*};
 use rust_i18n::t;
 
 use super::rows::{card, readable, set, sub_row_from, switch, text_button, under_title};
@@ -253,24 +253,3 @@ fn open_licenses(cx: &mut gpui::App) {
     .detach();
 }
 
-impl SettingsPanel {
-    /// Background image path input: Enter applies (empty means no image), Esc cancels.
-    /// The download route is saved as typed; Settings says under it when it can't be used.
-    pub(super) fn on_route_input(
-        &mut self,
-        input: &Entity<TextInput>,
-        event: &InputEvent,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let text = input.read(cx).committed_text().trim().to_owned();
-        set(cx, |s| {
-            if s.update_route != text {
-                s.update_route = text;
-            }
-        });
-        if matches!(event, InputEvent::Confirm | InputEvent::Cancel) {
-            window.focus(&self.focus, cx);
-        }
-    }
-}
