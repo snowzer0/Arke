@@ -96,6 +96,7 @@ pub(in crate::workspace) const fn item_icon(item: Item) -> Icon {
         Item::Cut => Icon::Cut,
         Item::Delete | Item::RecycleBin => Icon::Trash,
         Item::Sort => Icon::Sort,
+        Item::Checkboxes => Icon::Check,
         Item::View => Icon::ViewList,
         Item::Sync => Icon::Link,
         Item::Compare => Icon::Compare,

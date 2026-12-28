@@ -398,6 +398,19 @@ impl Explorer {
         for item in &bar.tools {
             let shown = bar.shows(*item);
             match item {
+                Item::Checkboxes if shown => {
+                    let on = self.display.show_checkboxes;
+                    let tip = t!("settings.checkboxes").into_owned();
+                    let button = crate::components::Toggle::new("toggle-checkboxes", Icon::Check, tip.clone(), on)
+                        .into_div()
+                        .toolbar_button("toggle-checkboxes", cx.listener(|_, _: &ClickEvent, _, cx| {
+                            crate::settings::SettingsStore::global(cx).update(cx, |store, cx| {
+                                store.update(|settings| settings.show_checkboxes = !settings.show_checkboxes, cx);
+                            });
+                        }))
+                        .tooltip_below(tip);
+                    tools.push(self.bar_item(Item::Checkboxes, button, cx));
+                }
                 // Search results keep their own order (relevance, or their headers).
                 Item::Sort if shown && !self.search.mode && !fold.sort_folded() => {
                     let sort = self.render_sort_options(window, cx);
@@ -827,7 +840,7 @@ impl Explorer {
         };
         // The preview and split toggles, which never fold, unless hidden.
         let fixed = toggle
-            * f32::from(u8::from(bar.shows(Item::Preview)) + u8::from(bar.shows(Item::Split)));
+            * f32::from(u8::from(bar.shows(Item::Preview)) + u8::from(bar.shows(Item::Split)) + u8::from(bar.shows(Item::Checkboxes)));
         // The view options button: padding, the view's icon, a gap and the chevron.
         let view = theme::s_6() * 2. + theme::icon() + theme::s_2() + theme::icon_sm();
         let parts = RowParts {

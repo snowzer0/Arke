@@ -995,6 +995,12 @@ impl Explorer {
         // A press decides the selection; a pending point-to-select must not undo it.
         self.press.hover_pick = None;
         let m = event.modifiers;
+        let mut selection_modifiers = m;
+        if self.display.show_checkboxes && !m.shift && !m.alt && !m.platform
+            && !is_double_click(event.click_count)
+        {
+            selection_modifiers.control = true;
+        }
         self.press.rename_wait = None;
         self.press.rename = None;
         let alt_props_opened = std::mem::take(&mut self.press.alt_props_opened);
@@ -1008,17 +1014,18 @@ impl Explorer {
             && !(m.control || m.shift || m.alt || m.platform)
             && self.renaming.is_none()
             && !crate::prefs::single_click()
+            && !self.display.show_checkboxes
             && let Some(name) = self.hover_key(ix)
             && self.is_only_selected(&name)
         {
             self.press.rename = Some(name);
         }
         if self.search.mode {
-            self.search_press(ix, m, event.click_count);
+            self.search_press(ix, selection_modifiers, event.click_count);
         } else if let Some(view) = self.view() {
             self.similar.unfocus();
             self.press.on_release =
-                press_selection(&mut self.selection, &view, ix, m, event.click_count)
+                press_selection(&mut self.selection, &view, ix, selection_modifiers, event.click_count)
                     .map(|what| (ix, what));
             if m.shift {
                 self.drop_hidden_selection();
@@ -1032,7 +1039,7 @@ impl Explorer {
         if is_double_click(event.click_count)
             && !m.control
             && !m.shift
-            && !crate::prefs::single_click()
+            && (!crate::prefs::single_click() || self.display.show_checkboxes)
         {
             if m.alt {
                 // Alt+double-click: Properties of the selection it is in, as in File Explorer
@@ -1115,6 +1122,7 @@ impl Explorer {
     ) {
         let m = event.modifiers;
         if !crate::prefs::point_to_select()
+            || self.display.show_checkboxes
             || event.pressed_button.is_some()
             || m.control
             || m.shift
@@ -1268,7 +1276,7 @@ impl Explorer {
             }
             return true;
         }
-        if !crate::prefs::single_click() || m.control || m.shift || m.alt || self.renaming.is_some()
+        if !crate::prefs::single_click() || self.display.show_checkboxes || m.control || m.shift || m.alt || self.renaming.is_some()
         {
             return false;
         }

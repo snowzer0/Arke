@@ -105,6 +105,7 @@ pub(crate) enum Item {
     Rename,
     Delete,
     Sort,
+    Checkboxes,
     /// The view switcher (Details, Icons, Columns); hidden, View options stands in for it.
     View,
     /// Synchronized browsing, in split view.
@@ -149,6 +150,7 @@ impl Region {
                 Item::Delete,
             ],
             Self::PaneTools => &[
+                Item::Checkboxes,
                 Item::Sort,
                 Item::View,
                 Item::Sync,
@@ -220,7 +222,7 @@ impl Area {
 
 impl Item {
     /// Every item.
-    pub(crate) const ALL: [Self; 32] = [
+    pub(crate) const ALL: [Self; 33] = [
         Self::Back,
         Self::Forward,
         Self::Refresh,
@@ -240,6 +242,7 @@ impl Item {
         Self::Rename,
         Self::Delete,
         Self::Sort,
+        Self::Checkboxes,
         Self::View,
         Self::Sync,
         Self::Compare,
@@ -277,6 +280,7 @@ impl Item {
             Self::Rename => "rename",
             Self::Delete => "delete",
             Self::Sort => "sort",
+            Self::Checkboxes => "checkboxes",
             Self::View => "view",
             Self::Sync => "sync",
             Self::Compare => "compare",
@@ -310,7 +314,7 @@ impl Item {
             | Self::FileHash
             | Self::Rename
             | Self::Delete => Region::PaneActions,
-            Self::Sort | Self::View | Self::Sync | Self::Compare | Self::Preview | Self::Split => {
+            Self::Sort | Self::Checkboxes | Self::View | Self::Sync | Self::Compare | Self::Preview | Self::Split => {
                 Region::PaneTools
             }
             Self::Home
@@ -357,6 +361,7 @@ impl Item {
             Self::Rename => t!("sel.rename"),
             Self::Delete => t!("sel.delete"),
             Self::Sort => t!("view.sort"),
+            Self::Checkboxes => t!("settings.checkboxes"),
             Self::View => t!("layout.view"),
             Self::Sync => t!("compare.sync_tip"),
             Self::Compare => t!("compare.compare_tip"),
@@ -419,6 +424,7 @@ impl Item {
             "sel-rename" => Self::Rename,
             "sel-delete" => Self::Delete,
             "sort-options" => Self::Sort,
+            "toggle-checkboxes" => Self::Checkboxes,
             // View options is part of the switcher, and stands in for it when it is hidden.
             "view-details" | "view-list" | "view-icons" | "view-columns" | "view-photos"
             | "view-options" => Self::View,

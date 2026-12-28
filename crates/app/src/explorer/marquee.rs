@@ -122,7 +122,7 @@ impl Explorer {
         if self.columns_active() && event.position.x < self.marquee_origin().x {
             return;
         }
-        let additive = event.modifiers.control;
+        let additive = event.modifiers.control || self.display.show_checkboxes;
         // Click on empty space clears the selection, like Explorer.
         let base = if self.search.mode {
             self.search_marquee_base(additive)
@@ -139,7 +139,7 @@ impl Explorer {
             start: event.position - offset,
             current: event.position,
             base,
-            toggle: additive,
+            toggle: event.modifiers.control,
             dragging: false,
             row: None,
         });
@@ -189,8 +189,12 @@ impl Explorer {
         if selected || is_double_click(event.click_count) || !self.marquee_allowed() || !blank() {
             return None;
         }
-        Some(if event.modifiers.control {
-            self.selection.names().cloned().collect()
+        Some(if event.modifiers.control || self.display.show_checkboxes {
+            if self.search.mode {
+                self.search_pick.selection.names().cloned().collect()
+            } else {
+                self.selection.names().cloned().collect()
+            }
         } else {
             Vec::new()
         })

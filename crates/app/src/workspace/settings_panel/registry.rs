@@ -1610,19 +1610,13 @@ pub(super) static ROWS: &[Row] = &[
     ),
     Row::new(
         (P::About, G::AboutRows, 10),
-        "update",
-        "update.title",
-        about::update,
-    ),
-    Row::new(
-        (P::About, G::AboutRows, 20),
         "whats-new",
         "whats_new.link",
         about::whats_new,
     )
     .sub(),
     Row::new(
-        (P::About, G::AboutRows, 30),
+        (P::About, G::AboutRows, 20),
         "whats-new-auto",
         "whats_new.auto",
         about::whats_new_auto,
@@ -1630,33 +1624,25 @@ pub(super) static ROWS: &[Row] = &[
     .sub()
     .holds(on_off!(whats_new_auto)),
     Row::new(
-        (P::About, G::AboutRows, 40),
+        (P::About, G::AboutRows, 30),
         "setup-guide",
         "onboarding.settings_title",
         about::setup_guide,
     ),
     Row::new(
-        (P::About, G::AboutRows, 50),
+        (P::About, G::AboutRows, 40),
         "report",
         "report.title",
         about::report,
     ),
     Row::new(
         (P::About, G::AboutAdvanced, 10),
-        "update-route",
-        "update.route",
-        about::update_route,
-    )
-    // A package manager owns the update (and its route) when the exe lives in its folder.
-    .when(|_| crate::update::package_manager().is_none()),
-    Row::new(
-        (P::About, G::AboutAdvanced, 20),
         "settings-file",
         "settings.settings_file",
         about::settings_file,
     ),
     Row::new(
-        (P::About, G::AboutAdvanced, 30),
+        (P::About, G::AboutAdvanced, 20),
         "uninstall",
         "uninstall.title",
         about::uninstall,
@@ -1833,17 +1819,16 @@ mod tests {
         assert!(pages.is_sorted(), "{pages:?}");
     }
 
-    /// The status bar is a row of its own, not a line under "Show check boxes"; What's new hangs
-    /// under the update card, and the route, the settings file and removal are plain rows of
-    /// their own group.
+    /// The status bar is a row of its own, not a line under "Show check boxes"; What's new and its
+    /// automatic display setting are subrows, while the settings file and removal are plain rows.
     #[test]
     fn rows_that_read_as_options_of_another_are_placed_on_purpose() {
         let by_key = |key: &str| find(key).expect("the row exists");
         assert!(!by_key("status-chip").sub);
         assert_eq!(by_key("status-chip").group, by_key("show-checkboxes").group);
         assert!(by_key("whats-new").sub && by_key("whats-new-auto").sub);
-        assert_eq!(by_key("whats-new").group, by_key("update").group);
-        for key in ["update-route", "settings-file", "uninstall"] {
+        assert_eq!(by_key("whats-new").group, GroupId::AboutRows);
+        for key in ["settings-file", "uninstall"] {
             assert_eq!(by_key(key).group, GroupId::AboutAdvanced, "{key}");
             assert!(!by_key(key).sub, "{key}");
         }

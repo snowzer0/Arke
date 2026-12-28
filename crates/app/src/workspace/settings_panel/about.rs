@@ -2,9 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Additional terms under section 7 of the license: see NOTICE.
 
-//! Settings › About and updates: the version, the settings file, updates, What's New, the setup
-//! guide, reporting a problem, and removing Arke. The page's own state is the update route's box,
-//! the report's scrolling and the removal's confirmation.
+//! Settings › About: the version, What's New, the setup guide, reporting a problem, and removing
+//! Arke. The page's own state is the report's scrolling and the removal's confirmation.
 
 use std::borrow::Cow;
 
@@ -14,7 +13,6 @@ use rust_i18n::t;
 use super::rows::{card, readable, set, sub_row_from, switch, text_button, under_title};
 use super::{Page, SettingsEvent, SettingsPanel};
 use crate::assets::Icon;
-use crate::text_input::{InputEvent, TextInput};
 use crate::theme;
 
 /// What Arke is, under its name: a file explorer for Windows, or for Linux.
@@ -45,35 +43,9 @@ pub(super) fn settings_file(_: &Page<'_>, cx: &mut Context<SettingsPanel>) -> An
     )
 }
 
-pub(super) fn update(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement {
-    super::super::update_page::update_card(
-        p.s,
-        p.panel.expanded.contains("update"),
-        p.panel
-            .expanded
-            .contains(super::super::update_page::HOW_AUTOMATIC),
-        p.panel.shell.as_ref(),
-        p.ui,
-        cx,
-    )
-}
-
-/// The download route, a row of the "Network and file locations" group (it was inside the update
-/// card). Hidden while a package manager owns the exe, as the rest of the update card is.
-pub(super) fn update_route(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement {
-    let page = p.panel;
-    let focused = page.route_input.focus_handle(cx).is_focused(p.window);
-    super::super::update_page::route_row(&p.s.update_route, (&page.route_input, focused))
-}
-
-/// Where the rows under the update card start: in line with what it shows open, with its title
-/// closed.
-fn under_update(p: &Page<'_>) -> gpui::Pixels {
-    if p.panel.expanded.contains("update") {
-        theme::s_16()
-    } else {
-        under_title()
-    }
+/// Where the rows under the About header start.
+fn under_header(_: &Page<'_>) -> gpui::Pixels {
+    under_title()
 }
 
 /// "What's new in this version": a link under the update card, in its box.
@@ -81,7 +53,7 @@ pub(super) fn whats_new(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyEle
     let title = t!("whats_new.link");
     let lit = super::search::note(&title, None);
     let line = div()
-        .pl(under_update(p))
+        .pl(under_header(p))
         .pr(theme::s_16())
         .pb(theme::s_12())
         .flex()
@@ -116,7 +88,7 @@ pub(super) fn setup_guide(_: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyE
 
 pub(super) fn whats_new_auto(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
     sub_row_from(
-        under_update(p),
+        under_header(p),
         t!("whats_new.auto"),
         Some(t!("whats_new.auto_desc")),
         switch("whats-new-auto", p.s.whats_new_auto, |st| {

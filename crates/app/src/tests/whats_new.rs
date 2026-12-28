@@ -815,9 +815,9 @@ fn settings_about_shows_it_and_turns_it_off(cx: &mut TestAppContext) {
     );
 }
 
-/// Settings › About: "What's new in this version" and its switch sit right under the update card.
+/// Settings › About keeps What's new and its switch while omitting the update card.
 #[gpui::test]
-fn about_has_whats_new_under_the_update_card(cx: &mut TestAppContext) {
+fn about_has_whats_new_without_an_update_card(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\o", vec![file("a.txt", 1)]);
     let (_ws, cx) = setup_workspace(cx, fs, r"C:\o");
@@ -827,10 +827,9 @@ fn about_has_whats_new_under_the_update_card(cx: &mut TestAppContext) {
     settings_category(cx, &t!("settings.about"));
     cx.run_until_parked();
 
-    let update = cx.debug_bounds("update").expect("update card");
+    assert!(cx.debug_bounds("update").is_none(), "update card removed");
     let link = cx.debug_bounds("whats-new-show").expect("link");
     let auto = cx.debug_bounds("whats-new-auto").expect("switch");
-    assert!(link.origin.y > update.origin.y, "under the update card");
     assert!(auto.origin.y > link.origin.y, "then its switch");
 }
 
